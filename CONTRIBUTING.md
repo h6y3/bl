@@ -7,7 +7,7 @@ Thanks for helping. bl is a small tool and stays small: stdlib only, one command
 ```bash
 git clone https://github.com/h6y3/bl && cd bl
 python3 -m unittest discover -s tests          # the suite
-uv run --with mypy mypy src                    # strict typing
+uv run --with mypy mypy src                    # strict typing (src only)
 PYTHONPATH=src python3 -m bl doctor            # run it from the checkout
 ```
 

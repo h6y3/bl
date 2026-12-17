@@ -88,7 +88,8 @@ def load_config(start: Path | None = None) -> Config:
     section: dict[str, Any] = data.get("backlog", {})
     prefix = os.environ.get("BL_PREFIX") or str(section.get("prefix", DEFAULT_PREFIX))
     if not PREFIX_RE.fullmatch(prefix):
-        raise BlError(f"prefix {prefix!r} must match [A-Z][A-Z0-9]*", 2)
+        source = "BL_PREFIX" if os.environ.get("BL_PREFIX") else "bl.toml prefix"
+        raise BlError(f"{source} {prefix!r} must match [A-Z][A-Z0-9]*", 1)
     backlog_dir = (root / str(section.get("dir", DEFAULT_DIR))).resolve() if not Path(str(section.get("dir", DEFAULT_DIR))).is_absolute() \
         else Path(str(section["dir"]))
     index = Path(os.environ["BL_INDEX"]).resolve() if os.environ.get("BL_INDEX") else backlog_dir / "index.jsonl"
