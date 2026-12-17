@@ -1,0 +1,10 @@
+{
+  "name": "backlog",
+  "version": "0.1.0",
+  "description": "bl: a small in-repo backlog with RICE scoring, work classes and grooming rituals, as a CLI and two skills.",
+  "author": { "name": "h6y3" },
+  "homepage": "https://github.com/h6y3/bl",
+  "repository": "https://github.com/h6y3/bl",
+  "license": "MIT",
+  "keywords": ["backlog", "rice", "grooming", "issue-tracker"]
+}

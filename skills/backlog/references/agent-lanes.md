@@ -1,0 +1,40 @@
+# Backlog rules for agent operators
+
+When a coordinator (the operator) launches coding agents (lanes) against tickets, the backlog is the work queue. These rules keep it a queue and not a pile.
+
+## Who writes the index
+
+The operator owns writes to the index on the main branch (the integrator, when the project has one). Lanes propose tickets in their reports and never write the shared index. A lane on a branch may edit its branch copy. The operator files each proposal with `bl add` on main, one call at a time, so ids stay monotonic and `bl validate` stays clean.
+
+Reserve any other single-writer sequence (migration numbers, for example) on the main branch at the moment you reserve it, never on a feature branch. A reservation committed on a lane's branch is invisible to every other lane until it merges.
+<!-- lesson 2026-10-27: a build lane took a migration number already used on an unrecorded spike branch -->
+
+## Fill lanes from the ranking
+
+`bl ls --rank` lists WORK tickets by score. Launch from the top, not in filing order. At each cycle's beat run `bl check`; if it fails, score the unscored tickets now.
+
+## First step of every lane brief
+
+Reproduce the problem on the current main branch and stop with a report, not a change, if it does not reproduce. See [premise-checks.md](premise-checks.md).
+
+## The launch guard
+
+Put the duplicate-pull-request search in the command that launches a lane: read the first ticket id in the brief, list open pull requests that mention it, refuse a code lane while any exist, and allow an explicit override. Test the guard with the exact launch form the operator uses (wrappers such as `nice` or `nohup` before the launcher defeated one guard that was only tested with the bare command).
+<!-- lesson 2026-12-16: a guard's command pattern did not allow a priority wrapper before the launcher, so a duplicate lane ran -->
+
+## Holds and due dates live on the ticket
+
+A hold, a due date or a scheduled check that exists only in an operator's notes is lost on the next restart. Put it on the ticket (class HELD plus an update line with the absolute date) and let the groom check it.
+<!-- lesson 2026-12-16: an overdue gated run was found late because its hold lived only in the operator's notes -->
+
+## A lane's tickets are findings, not commitments
+
+Treat what a lane proposes as a finding. Search closed tickets and pull requests before filing, score it, and decide. A lane that cannot reproduce its ticket reports that; closing the ticket with the proof is a good outcome.
+
+## After a merge
+
+Close the ticket in the same commit when you can; otherwise `bl close` right after the merge lands, with the pull request in the note. A merged pull request does not always close its ticket, which is why the groom checks the reverse direction.
+
+## Contribute back
+
+Lessons that hold in any project go to this tool through the `backlog-harvest` skill.

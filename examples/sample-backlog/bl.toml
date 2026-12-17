@@ -1,0 +1,7 @@
+# bl project configuration. Docs: https://github.com/h6y3/bl/blob/main/docs/config.md
+schema = 1
+# require = ">=0.1.0"
+
+[backlog]
+prefix = "ACME"
+dir = "docs/backlog"

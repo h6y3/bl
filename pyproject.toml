@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bl-backlog"
+dynamic = ["version"]
+description = "A small in-repo backlog CLI: JSONL tickets, RICE scoring, work classes and grooming helpers."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "h6y3" }]
+keywords = ["backlog", "issue-tracker", "rice", "jsonl", "agents"]
+classifiers = [
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/h6y3/bl"
+Issues = "https://github.com/h6y3/bl/issues"
+
+[project.scripts]
+bl = "bl.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "bl.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+bl = ["py.typed", "templates/*.md"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"

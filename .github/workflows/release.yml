@@ -1,0 +1,22 @@
+name: release
+on:
+  push:
+    tags: ["backlog--v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches the version
+        run: |
+          v="${GITHUB_REF_NAME#backlog--v}"
+          grep -q "__version__ = \"$v\"" src/bl/__init__.py
+      - run: python3 -m unittest discover -s tests
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#backlog--v}"
+          gh release create "$GITHUB_REF_NAME" --title "bl $v" --notes "See CHANGELOG.md" --verify-tag

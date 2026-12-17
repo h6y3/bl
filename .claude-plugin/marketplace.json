@@ -1,0 +1,13 @@
+{
+  "name": "bl",
+  "owner": { "name": "h6y3" },
+  "description": "bl: the in-repo backlog CLI and its backlog skills.",
+  "plugins": [
+    {
+      "name": "backlog",
+      "source": "./",
+      "description": "bl CLI (bin/bl), the backlog skill and the backlog-harvest skill.",
+      "version": "0.1.0"
+    }
+  ]
+}

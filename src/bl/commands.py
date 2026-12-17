@@ -1,0 +1,409 @@
+"""Core ticket commands: list, show, add, edit, close, reopen, rice, class, check, validate, stats, archive."""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import json
+import os
+from dataclasses import dataclass, field
+from typing import Any
+
+from .config import Config
+from .model import (CLASSES, KEY_ORDER, LIST_FIELDS, OPEN_STATUSES, PROTECTED, REQUIRED, RICE_LEVELS,
+                    RICE_RULE, SEV_RANK, SEVERITIES, STATUSES, BlError, Ticket, append_update,
+                    backfillable, current_rice, legacy_matches, make_rice, norm_class, ordered, parse_rice, rice_line,
+                    rice_ok, today, work_class)
+from .store import Store
+
+
+@dataclass
+class Ctx:
+    cfg: Config
+    store: Store
+    events: list[tuple[str, str]] = field(default_factory=list)
+
+    def wrote(self, event: str, bid: str = "") -> None:
+        self.events.append((event, bid))
+
+
+def rank_key(ctx: Ctx, o: Ticket) -> tuple[int, ...]:
+    rc = o.get("rice")
+    if not rice_ok(rc):
+        return (1, 0, 0, 0, ctx.store.id_num(o["id"]))
+    return (0, -rc["score"], 0 if o.get("flow") is True else 1, rc["e"], ctx.store.id_num(o["id"]))
+
+
+def cmd_ls(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    if a.status != "all":
+        rows = [o for o in rows if o.get("status") == a.status]
+    for key in ("area", "kind", "severity", "target", "phase"):
+        v = getattr(a, key)
+        if v:
+            rows = [o for o in rows if o.get(key) == v]
+    if a.cls:
+        want = norm_class(a.cls)
+        rows = [o for o in rows if work_class(o) == want]
+    elif a.rank and not a.all_classes:
+        rows = [o for o in rows if work_class(o) == "WORK"]
+    idn = ctx.store.id_num
+    if a.rank:
+        rows.sort(key=lambda o: rank_key(ctx, o))
+    elif a.by_phase:
+        rows.sort(key=lambda o: (o.get("phase", "~"), SEV_RANK.get(o.get("severity", ""), 9), idn(o["id"])))
+    else:
+        rows.sort(key=lambda o: (SEV_RANK.get(o.get("severity", ""), 9), idn(o["id"])))
+    if a.json:
+        print(json.dumps(rows, indent=2, ensure_ascii=False))
+        return
+    if not rows:
+        print("(no matching tickets)")
+        return
+    for o in rows:
+        tag = f"{o.get('area', '?')}/{o.get('kind', '?')}"
+        title = o.get("title", "")
+        if len(title) > 46:
+            title = title[:45] + "..."
+        ph = o.get("phase", "")
+        if a.rank:
+            rc = o.get("rice")
+            ph = f"score {rc['score']}" if rice_ok(rc) else "unscored"
+            if o.get("flow") is True:
+                ph += " flow"
+        col = f"{work_class(o):<10} " if a.all_classes else ""
+        print(f"{o['id']:<7} {o.get('status', '?'):<8} {col}{ph:<17} {tag:<16} {o.get('severity', '?'):<3} {title}")
+    print(f"\n{len(rows)} ticket(s).")
+
+
+def cmd_show(ctx: Ctx, a: argparse.Namespace) -> None:
+    o = ctx.store.find(ctx.store.load() + ctx.store.load_archive(), a.id)
+    print(json.dumps(ordered(o), indent=2, ensure_ascii=False))
+    if o.get("spec"):
+        spec = ctx.store.spec_path(o["spec"])
+        print(f"\nspec: {spec}  {'(exists)' if spec.exists() else '(MISSING)'}")
+
+
+def cmd_next_id(ctx: Ctx, a: argparse.Namespace) -> None:
+    print(ctx.store.next_id(ctx.store.load() + ctx.store.load_archive()))
+
+
+def _csv(text: str) -> list[str]:
+    return [s.strip() for s in text.split(",") if s.strip()]
+
+
+def cmd_add(ctx: Ctx, a: argparse.Namespace) -> None:
+    if a.rice and a.rice_later:
+        raise BlError("give --rice R,I,C,E or --rice-later, not both", 2)
+    if not a.rice and not a.rice_later:
+        raise BlError(f"bl add needs --rice R,I,C,E. {RICE_RULE}. "
+                      "Use --rice-later only if the score truly cannot be set yet (check flags it).", 2)
+    if a.cls and not a.rice:
+        raise BlError("--class needs --rice R,I,C,E (the class lives in the rice field)", 2)
+    rice = parse_rice(a.rice, a.cls or "WORK") if a.rice else None
+    if a.severity not in SEVERITIES:
+        raise BlError(f"severity must be one of {sorted(SEVERITIES)}")
+    rows = ctx.store.load()
+    used = rows + ctx.store.load_archive()
+    if a.id:
+        bid = a.id
+        if ctx.store.id_num(bid) < 0:
+            raise BlError(f"--id must be {ctx.cfg.prefix}-NNN, got {bid}")
+        if any(o["id"] == bid for o in used):
+            raise BlError(f"{bid} already exists")
+    else:
+        bid = ctx.store.next_id(used)
+    o: Ticket = {"id": bid, "title": a.title, "area": a.area, "kind": a.kind, "severity": a.severity,
+                 "status": "open", "created": today(), "source": a.source, "problem": a.problem, "rice": rice}
+    if a.rice_later:
+        append_update(o, "RICE pending")
+    if a.flow:
+        o["flow"] = True
+    for key in ("target", "spec", "fix", "verify"):
+        if getattr(a, key):
+            o[key] = getattr(a, key)
+    if a.files:
+        o["files"] = _csv(a.files)
+    if a.depends:
+        o["depends_on"] = _csv(a.depends)
+    rows.append(ordered(o))
+    ctx.store.dump(rows)
+    ctx.wrote("add", bid)
+    print(f"added {bid}: {a.title}")
+    if not a.spec:
+        print(f"(index-only, add a {ctx.cfg.prefix}-NNN-*.md spec if a cold session couldn't act from this line)")
+
+
+def cmd_close(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    o = ctx.store.find(rows, a.id)
+    for rule in ctx.cfg.close_rules:
+        value = getattr(a, f"req_{rule.field}", None)
+        if o.get("kind") in rule.kinds and not value:
+            raise BlError(f"bl close {a.id}: a {o['kind']} ticket needs --{rule.field}"
+                          + (f": {rule.help}" if rule.help else ""))
+    for rule in ctx.cfg.close_rules:
+        value = getattr(a, f"req_{rule.field}", None)
+        if value:
+            o[rule.field] = value
+    o["status"] = "done"
+    o["closed"] = today()
+    if a.note:
+        append_update(o, a.note)
+    rows[rows.index(o)] = ordered(o)
+    ctx.store.dump(rows)
+    ctx.wrote("close", a.id)
+    print(f"closed {a.id}")
+
+
+def cmd_reopen(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    o = ctx.store.find(rows, a.id)
+    o["status"] = "open"
+    o.pop("closed", None)
+    rows[rows.index(o)] = ordered(o)
+    ctx.store.dump(rows)
+    ctx.wrote("reopen", a.id)
+    print(f"reopened {a.id}")
+
+
+def _list_edit(o: Ticket, name: str, add_csv: str | None, rm_csv: str | None, changes: list[str]) -> None:
+    cur = list(o.get(name, []))
+    for item in _csv(add_csv or ""):
+        if item not in cur:
+            cur.append(item)
+            changes.append(f"{name} += {item}")
+    for item in _csv(rm_csv or ""):
+        if item in cur:
+            cur.remove(item)
+            changes.append(f"{name} -= {item}")
+    if cur:
+        o[name] = cur
+    else:
+        o.pop(name, None)
+
+
+def cmd_edit(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    o = ctx.store.find(rows, a.id)
+    changes: list[str] = []
+    clears = set(a.clear or [])
+    for pair in a.set or []:
+        if "=" not in pair:
+            raise BlError(f"--set expects FIELD=VALUE, got {pair!r}")
+        name, value = pair.split("=", 1)
+        name = name.strip()
+        if name in PROTECTED:
+            hint = "close/reopen" if name in ("status", "closed") else "add"
+            raise BlError(f"'{name}' is managed by `bl {hint}`, not editable here")
+        if name not in KEY_ORDER:
+            editable = [k for k in KEY_ORDER if k not in PROTECTED]
+            raise BlError(f"unknown field '{name}'. editable: {', '.join(editable)}")
+        if name in clears:
+            raise BlError(f"'{name}' given to both --set and --clear")
+        if value == "":
+            raise BlError(f"empty value for '{name}', use --clear {name} to remove it")
+        if name == "severity" and value not in SEVERITIES:
+            raise BlError(f"severity must be one of {sorted(SEVERITIES)}")
+        if name == "rice":
+            old = current_rice(o)
+            o[name] = parse_rice(value, old.get("class", "WORK"))
+            append_update(o, rice_line(o[name]))
+            changes.append("set rice")
+            continue
+        if name == "flow":
+            if value.lower() not in ("true", "false"):
+                raise BlError("flow must be true or false")
+            o[name] = value.lower() == "true"
+            changes.append("set flow")
+            continue
+        o[name] = _csv(value) if name in LIST_FIELDS else value
+        changes.append(f"set {name}")
+    _list_edit(o, "depends_on", a.add_depends, a.rm_depends, changes)
+    _list_edit(o, "files", a.add_files, a.rm_files, changes)
+    if a.append_update:
+        append_update(o, a.append_update)
+        changes.append("append update")
+    for name in clears:
+        if name in PROTECTED:
+            raise BlError(f"'{name}' is managed by lifecycle commands, not clearable")
+        if name in REQUIRED:
+            raise BlError(f"'{name}' is required and cannot be cleared")
+        if name in o:
+            o.pop(name)
+            changes.append(f"clear {name}")
+    if not changes:
+        raise BlError("no edits specified (try --set / --append-update / --add-depends / --clear)")
+    rows[rows.index(o)] = ordered(o)
+    ctx.store.dump(rows)
+    ctx.wrote("edit", a.id)
+    print(f"edited {a.id}: " + "; ".join(changes))
+
+
+def cmd_rice(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    o = ctx.store.find(rows, a.id)
+    old = current_rice(o)
+    cls = norm_class(a.cls) if a.cls else old.get("class", "WORK")
+    o["rice"] = make_rice([a.r, a.i, a.c, a.e], cls)
+    append_update(o, rice_line(o["rice"]))
+    rows[rows.index(o)] = ordered(o)
+    ctx.store.dump(rows)
+    ctx.wrote("rice", a.id)
+    print(f"{a.id}: {rice_line(o['rice'])}")
+
+
+def cmd_class(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    o = ctx.store.find(rows, a.id)
+    cls = norm_class(a.cls)
+    if not rice_ok(o.get("rice")):
+        raise BlError(f"{a.id} has no valid RICE score; set it first with `bl rice {a.id} R I C E --class {cls}`")
+    was = o["rice"].get("class")
+    o["rice"]["class"] = cls
+    append_update(o, f"class {cls}" + (f" (was {was})" if was else " (was unset)"))
+    rows[rows.index(o)] = ordered(o)
+    ctx.store.dump(rows)
+    ctx.wrote("class", a.id)
+    print(f"{a.id}: class {cls}")
+
+
+def cmd_check(ctx: Ctx, a: argparse.Namespace) -> None:
+    problems: list[str] = []
+    for o in ctx.store.load():
+        if o.get("status") not in OPEN_STATUSES or o.get("kind") in ctx.cfg.exempt_kinds:
+            continue
+        rc = o.get("rice")
+        if rc is None:
+            hint = " (legacy RICE text found: run `bl rice-backfill --apply`)" if backfillable(o) else ""
+            problems.append(f"{o['id']}: open ticket has no RICE score{hint}; set it with `bl rice {o['id']} R I C E`")
+        elif not rice_ok(rc):
+            problems.append(f"{o['id']}: rice field is malformed; reset it with `bl rice {o['id']} R I C E`")
+        elif not rc.get("class"):
+            problems.append(f"{o['id']}: rice has no class; set it with `bl class {o['id']} WORK`")
+    if problems:
+        raise BlError("\n".join(f"FAIL {p}" for p in problems)
+                      + f"\nbl: {len(problems)} open ticket(s) without a valid RICE score and class")
+    print("ok, every open ticket has a RICE score and a class")
+
+
+def cmd_rice_backfill(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    todo: list[tuple[Ticket, dict[str, Any]]] = []
+    classed: list[tuple[Ticket, str]] = []
+    skipped: list[tuple[str, str]] = []
+    for o in rows:
+        if o.get("status") not in OPEN_STATUSES:
+            continue
+        have = o.get("rice")
+        found = legacy_matches(o)
+        if rice_ok(have):
+            if have.get("class"):
+                continue
+            cls = "WORK"
+            if found and found[-1].group(5):
+                cls = found[-1].group(5).upper()
+                if cls not in CLASSES:
+                    skipped.append((o["id"], found[-1].group(0)))
+                    continue
+            classed.append((o, cls))
+            continue
+        if not found:
+            continue
+        vals = [int(g) for g in found[-1].groups()[:4]]
+        cls = (found[-1].group(5) or "WORK").upper()
+        if any(v not in RICE_LEVELS for v in vals) or cls not in CLASSES:
+            skipped.append((o["id"], found[-1].group(0)))
+            continue
+        todo.append((o, make_rice(vals, cls)))
+    for o, rc in todo:
+        print(f"{o['id']}: {rice_line(rc)}")
+    for o, cls in classed:
+        print(f"{o['id']}: class {cls} added to the existing score")
+    for bid, text in skipped:
+        print(f"{bid}: skipped, factors or class invalid in {text!r}")
+    counts = f"{len(todo)} score(s), {len(classed)} class(es), {len(skipped)} skipped"
+    if a.apply:
+        for o, rc in todo:
+            o["rice"] = rc
+            rows[rows.index(o)] = ordered(o)
+        for o, cls in classed:
+            o["rice"]["class"] = cls
+            rows[rows.index(o)] = ordered(o)
+        if todo or classed:
+            ctx.store.dump(rows)
+            ctx.wrote("rice-backfill")
+        print(f"applied {counts}")
+    else:
+        print(f"dry run: would apply {counts} (use --apply to write)")
+
+
+def validate_rows(ctx: Ctx, rows: list[Ticket]) -> list[str]:
+    problems: list[str] = []
+    archived = {o.get("id") for o in ctx.store.load_archive()}
+    seen: set[str] = set()
+    for o in rows:
+        bid = o.get("id", "<no id>")
+        for k in REQUIRED:
+            if not o.get(k):
+                problems.append(f"{bid}: missing required field '{k}'")
+        if ctx.store.id_num(bid) < 0:
+            problems.append(f"{bid}: id is not {ctx.cfg.prefix}-NNN")
+        if bid in archived:
+            rel = os.path.relpath(ctx.cfg.archive, os.getcwd())
+            problems.append(f"{bid}: id already used in the archive ({rel})")
+        elif bid in seen:
+            problems.append(f"{bid}: duplicate id")
+        seen.add(bid)
+        if o.get("status") not in STATUSES:
+            problems.append(f"{bid}: status '{o.get('status')}' not in {sorted(STATUSES)}")
+        if o.get("severity") not in SEVERITIES:
+            problems.append(f"{bid}: severity '{o.get('severity')}' invalid")
+        if o.get("status") == "done" and not o.get("closed"):
+            problems.append(f"{bid}: status=done but no 'closed' date")
+        if o.get("rice") is not None and not rice_ok(o.get("rice")):
+            problems.append(f"{bid}: rice field must hold r, i, c, e each 1, 3 or 9, a score and a class from "
+                            + ", ".join(CLASSES))
+        if "flow" in o and not isinstance(o["flow"], bool):
+            problems.append(f"{bid}: flow must be true or false")
+        if o.get("spec") and not ctx.store.spec_path(o["spec"]).exists():
+            problems.append(f"{bid}: spec file '{o['spec']}' is missing")
+    return problems
+
+
+def cmd_validate(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    problems = validate_rows(ctx, rows)
+    if problems:
+        raise BlError("\n".join(f"FAIL {p}" for p in problems) + f"\nbl: {len(problems)} problem(s)")
+    print(f"ok, {len(rows)} tickets, no problems")
+
+
+def cmd_stats(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    by_status = collections.Counter(o.get("status") for o in rows)
+    open_rows = [o for o in rows if o.get("status") == "open"]
+    by_area = collections.Counter(o.get("area") for o in open_rows)
+    by_sev = collections.Counter(o.get("severity") for o in open_rows)
+    print(f"total {len(rows)} | " + " ".join(f"{k}:{v}" for k, v in sorted(by_status.items(), key=str)))
+    print("open by severity: " + " ".join(f"{k}:{by_sev.get(k, 0)}" for k in ("high", "medium", "low")))
+    print("open by area:     " + " ".join(f"{k}:{v}" for k, v in sorted(by_area.items(), key=str)))
+
+
+def cmd_archive(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    size = ctx.cfg.index.stat().st_size if ctx.cfg.index.exists() else 0
+    if a.threshold_bytes and size < a.threshold_bytes:
+        print(f"index is {size}B (< {a.threshold_bytes}B threshold), nothing archived")
+        return
+    done = [o for o in rows if o.get("status") in ("done", "deprecated")]
+    keep = [o for o in rows if o.get("status") not in ("done", "deprecated")]
+    if not done:
+        print("no done/deprecated tickets to archive")
+        return
+    ctx.store.dump(ctx.store.load_archive() + done, ctx.cfg.archive)
+    ctx.store.dump(keep)
+    ctx.wrote("archive")
+    print(f"archived {len(done)} closed ticket(s) to {os.path.relpath(ctx.cfg.archive, os.getcwd())}; "
+          f"{len(keep)} remain in {ctx.cfg.index.name}")
+
