@@ -1,5 +1,6 @@
 import unittest
 
+import helpers  # noqa: F401  (puts src on sys.path)
 from bl.model import BlError, calc_score, make_rice, norm_class, parse_rice, rice_ok, work_class
 
 
