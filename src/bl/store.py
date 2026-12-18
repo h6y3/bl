@@ -22,28 +22,41 @@ class Store:
         rows: list[Ticket] = []
         if not p.exists():
             return rows
-        with open(p) as f:
+        with open(p, encoding="utf-8") as f:
             for n, line in enumerate(f, 1):
                 line = line.strip()
                 if not line:
                     continue
                 try:
-                    rows.append(json.loads(line))
+                    row = json.loads(line)
                 except json.JSONDecodeError as e:
                     raise BlError(f"{p}:{n}: invalid JSON: {e}") from None
+                if not isinstance(row, dict):
+                    raise BlError(f"{p}:{n}: expected a JSON object per line, got {type(row).__name__}")
+                rows.append(row)
         return rows
+
+    def require_index(self) -> None:
+        if not self.cfg.index.exists():
+            raise BlError(f"{self.cfg.index} does not exist (run `bl init`, or check bl.toml and BL_INDEX)")
 
     def load_archive(self) -> list[Ticket]:
         return self.load(self.cfg.archive)
 
     def dump(self, rows: list[Ticket], path: Path | None = None) -> None:
-        p = path or self.cfg.index
+        p = Path(os.path.realpath(path or self.cfg.index))  # keep a symlinked index pointing at its target
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_name(f"{p.name}.tmp.{os.getpid()}")
-        with open(tmp, "w") as f:
-            for o in rows:
-                f.write(json.dumps(o, ensure_ascii=False) + "\n")
-        os.replace(tmp, p)
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                for o in rows:
+                    f.write(json.dumps(o, ensure_ascii=False) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, p)
+        finally:
+            if tmp.exists():
+                tmp.unlink()
 
     @contextlib.contextmanager
     def lock(self) -> Iterator[None]:
@@ -62,12 +75,12 @@ class Store:
         return int(m.group(1)) if m else -1
 
     def next_id(self, rows: list[Ticket]) -> str:
-        n = max((self.id_num(o["id"]) for o in rows if self.id_num(o["id"]) >= 0), default=0)
+        n = max((self.id_num(str(o.get("id", ""))) for o in rows if self.id_num(str(o.get("id", ""))) >= 0), default=0)
         return f"{self.cfg.prefix}-{n + 1:03d}"
 
     def find(self, rows: list[Ticket], bid: str) -> Ticket:
         for o in rows:
-            if o["id"] == bid:
+            if o.get("id") == bid:
                 return o
         raise BlError(f"{bid} not found")
 

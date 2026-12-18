@@ -2,7 +2,7 @@
 
 The command never edits the index. It reads the tickets and reports what a person or an
 agent should confirm: dependency state, staleness, pull request references and a suggested
-label from the rubric in docs/grooming.md.
+label from the rubric in skills/backlog/references/grooming.md.
 """
 
 from __future__ import annotations
@@ -13,13 +13,15 @@ import json
 import re
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from .commands import Ctx
 from .model import OPEN_STATUSES, Ticket, rice_ok, work_class
 
 DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
-PR_RE = re.compile(r"(?<![\w&])#(\d{1,6})\b")
+PR_RE = re.compile(r"(?:\b(?:pr|pull request|pull|merged in|merged via|waits? on|waiting on|blocked on|via)\s*|\()#(\d{1,6})\b",
+                   re.IGNORECASE)
 
 
 def last_touched(o: Ticket) -> datetime.date | None:
@@ -39,7 +41,7 @@ def pr_state(num: str) -> str:
         return "unknown"
     try:
         proc = subprocess.run(["gh", "pr", "view", num, "--json", "state,mergedAt"],
-                              capture_output=True, text=True, timeout=30, check=False)
+                              capture_output=True, text=True, timeout=15, check=False)
         if proc.returncode != 0:
             return "unknown"
         data = json.loads(proc.stdout)
@@ -54,10 +56,11 @@ def groom_rows(ctx: Ctx, stale_days: int, check_prs: bool) -> list[dict[str, Any
     rows = ctx.store.load()
     everything = rows + ctx.store.load_archive()
     by_id = {o["id"]: o for o in everything}
-    referenced: set[str] = set()
+    referenced: set[str] = set()  # ids cited by some other ticket
     for o in rows:
-        referenced.update(o.get("depends_on", []))
-        referenced.update(re.findall(re.escape(ctx.cfg.prefix) + r"-\d+", str(o.get("update", "")) + str(o.get("problem", ""))))
+        cited = set(o.get("depends_on", []))
+        cited.update(re.findall(re.escape(ctx.cfg.prefix) + r"-\d+", str(o.get("update", "")) + str(o.get("problem", ""))))
+        referenced.update(cited - {o.get("id")})
     now = datetime.date.today()
     out: list[dict[str, Any]] = []
     for o in rows:
@@ -85,16 +88,17 @@ def groom_rows(ctx: Ctx, stale_days: int, check_prs: bool) -> list[dict[str, Any
         text = " ".join(str(o.get(k, "")) for k in ("update", "problem", "fix"))
         prs = sorted(set(PR_RE.findall(text)), key=int)
         if prs and check_prs:
-            states = {n: pr_state(n) for n in prs}
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                states = dict(zip(prs, pool.map(pr_state, prs)))
             for n, s in states.items():
                 if s == "closed":
                     flags.append(f"waits on PR #{n} closed without a merge: look for an orphan branch")
         elif prs:
             flags.append("mentions PR " + ", ".join(f"#{n}" for n in prs) + " (rerun with --check-prs)")
-        if o.get("kind") in ctx.cfg.exempt_kinds and o["id"] not in referenced:
+        if o.get("kind") in ctx.cfg.epic_kinds and o["id"] not in referenced:
             flags.append("epic with no ticket citing it: needs decomposing")
         cls = work_class(o)
-        if o.get("kind") in ctx.cfg.exempt_kinds and o["id"] not in referenced:
+        if o.get("kind") in ctx.cfg.epic_kinds and o["id"] not in referenced:
             label = "NEEDS_DECOMPOSE"
         elif cls == "HELD":
             label = "BLOCKED_ON_GATE"

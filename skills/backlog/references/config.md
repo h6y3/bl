@@ -11,10 +11,14 @@ prefix = "ACME"               # ticket ids look like ACME-001
 dir = "docs/backlog"          # holds index.jsonl, index.archive.jsonl and spec files
 
 [check]
-exempt_kinds = ["epic"]       # kinds `bl check` does not require a score for
+exempt_kinds = []             # kinds `bl check` does not require a score for (default none; epics are common)
 
 [groom]
 stale_days = 30               # `bl groom` flags tickets untouched this long
+epic_kinds = ["epic"]         # kinds `bl groom` treats as epics (flagged when no ticket cites them)
+
+[fields]
+extra = ["size", "next_step"] # extra scalar fields `bl edit --set` may change (project conventions)
 
 [[close.require]]             # repeat for each required field
 field = "marketing"           # becomes `bl close ID --marketing VALUE`
@@ -22,21 +26,21 @@ kinds = ["feature", "ux"]     # only these kinds must supply it
 help = "none: why, or the ticket that updates the public pages"
 
 [hooks]
-after_write = "git add docs/backlog && git commit -m \"backlog: $BL_EVENT $BL_ID\""
+after_write = "git add docs/backlog && git commit -m \"backlog: $BL_EVENT $BL_ID\" -- docs/backlog"
 ```
 
 ## Environment overrides
 
 | variable | effect |
 |----------|--------|
-| `BL_CONFIG` | path to a `bl.toml` (its folder becomes the project root) |
+| `BL_CONFIG` | path to a `bl.toml` (its folder becomes the project root); a missing file is an error |
 | `BL_PREFIX` | ticket id prefix |
-| `BL_INDEX` | index path (scratch indexes, tests, an agent's branch copy) |
+| `BL_INDEX` | index path (scratch indexes, tests, an agent's branch copy); `bl.toml` is then also searched upward from the index's folder, and the after-write hook does not fire |
 | `BL_ARCHIVE` | archive path; defaults to `index.archive.jsonl` beside the index |
 
 ## The after-write hook
 
-Runs once per write event after the lock is released, with `BL_EVENT` (`add`, `edit`, `close`, `reopen`, `rice`, `class`, `archive`, `rice-backfill`, `migrate`), `BL_ID`, `BL_INDEX` and `BL_PREFIX` in the environment, from the project root. A failing hook prints a warning and does not undo the write. Off by default. Use it to commit, push or notify; keep it fast and idempotent.
+Runs once per write event after the lock is released, with `BL_EVENT` (`add`, `edit`, `close`, `reopen`, `rice`, `class`, `archive`, `rice-backfill`, `migrate`), `BL_ID`, `BL_INDEX` and `BL_PREFIX` in the environment, from the project root. A failing hook prints a warning and makes the command exit 3; the write is not undone. The hook runs only for the configured index, never for a `BL_INDEX` scratch file. Use a pathspec on `git commit` (as above) so it does not commit other staged files. Off by default. Use it to commit, push or notify; keep it fast and idempotent.
 
 ## Concurrency
 

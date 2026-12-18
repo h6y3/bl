@@ -22,6 +22,7 @@ Handler = Callable[[Ctx, argparse.Namespace], None]
 WRITERS = {cmd_add, cmd_edit, cmd_close, cmd_reopen, cmd_archive, cmd_rice, cmd_class}
 # Commands that run before or without a usable, current-schema index.
 UNGATED = {cmd_init, cmd_migrate, cmd_doctor, cmd_version}
+READERS = {cmd_ls, cmd_stats, cmd_check, cmd_validate, cmd_groom}
 
 
 def build_parser(cfg: Config) -> argparse.ArgumentParser:
@@ -141,14 +142,19 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
     return p
 
 
-def run_hook(cfg: Config, events: list[tuple[str, str]]) -> None:
-    if not cfg.after_write or not events:
-        return
+def run_hook(cfg: Config, events: list[tuple[str, str]]) -> int:
+    """Run the after_write hook for the configured index only; return 3 when it fails (the write stands)."""
+    if not cfg.after_write or not events or os.environ.get("BL_INDEX"):
+        return 0
+    failed = 0
     for event, bid in events:
         env = {"BL_EVENT": event, "BL_ID": bid, "BL_INDEX": str(cfg.index), "BL_PREFIX": cfg.prefix}
         proc = subprocess.run(cfg.after_write, shell=True, cwd=cfg.root, env={**os.environ, **env}, check=False)
         if proc.returncode != 0:
-            print(f"bl: after_write hook exited {proc.returncode} for {event} {bid}".rstrip(), file=sys.stderr)
+            print(f"bl: after_write hook exited {proc.returncode} for {event} {bid}".rstrip()
+                  + " (the index was written)", file=sys.stderr)
+            failed = 3
+    return failed
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -160,12 +166,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise BlError(f"{cfg.config_file}: schema {cfg.schema} is newer than this bl supports "
                           f"({SUPPORTED_SCHEMA}); upgrade bl", 2)
         ctx = Ctx(cfg, Store(cfg))
+        if fn in READERS:
+            ctx.store.require_index()
         if fn in WRITERS or (fn is cmd_rice_backfill and args.apply) or (fn is cmd_migrate and args.apply):
             with ctx.store.lock():
                 fn(ctx, args)
         else:
             fn(ctx, args)
-        run_hook(cfg, ctx.events)
+        return run_hook(cfg, ctx.events)
+    except (KeyError, TypeError, AttributeError) as e:
+        print(f"bl: malformed ticket row ({type(e).__name__}: {e}); run `bl validate`", file=sys.stderr)
+        return 1
     except BlError as e:
         msg = str(e)
         print(msg if msg.startswith("FAIL ") else f"bl: {msg}", file=sys.stderr)

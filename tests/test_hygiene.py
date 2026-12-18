@@ -10,7 +10,7 @@ BANNED = ("delve", "tapestry", "leverage", "robust", "seamless", "pivotal", "int
           "underscore", "testament", "realm", "utilize", "empower", "optimize", "comprehensive", "moreover",
           "furthermore", "consequently", "hence", "remarkable", "unprecedented", "invaluable", "noteworthy",
           "paramount", "myriad", "plethora", "spearhead", "orchestrate")
-TEXT_SUFFIXES = {".md", ".py", ".toml", ".json", ".yml", ".sh"}
+TEXT_SUFFIXES = {".md", ".py", ".toml", ".json", ".jsonl", ".yml", ".sh"}
 
 
 def tracked_text() -> list[Path]:
@@ -43,6 +43,18 @@ class Hygiene(unittest.TestCase):
             text = p.read_text()
             self.assertNotIn("/Users/", text, p)
             self.assertIsNone(re.search(r"[\w.+-]+@[\w-]+\.[a-z]{2,}", text), p)
+
+    def test_no_ticket_ids_hostnames_or_tokens_from_real_projects(self) -> None:
+        ticket = re.compile(r"\b(?!ACME-|BL-00|PREFIX-|ZED-|ZZ-|EX-)[A-Z]{2,6}-\d{2,4}\b")
+        host = re.compile(r"\b[\w-]+\.(?:home\.arpa|local|internal|lan)\b")
+        token = re.compile(r"\b(?:sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|xox[bp]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})")
+        for p in tracked_text():
+            if p.name == "test_hygiene.py":
+                continue
+            text = p.read_text()
+            for name, pat in (("ticket id", ticket), ("hostname", host), ("token", token)):
+                m = pat.search(text)
+                self.assertIsNone(m, f"{p}: {name} {m.group(0) if m else ''}")
 
     def test_provenance_comments_have_the_house_format(self) -> None:
         pat = re.compile(r"<!-- lesson \d{4}-\d{2}-\d{2}: [^>]+ -->")

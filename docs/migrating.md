@@ -21,6 +21,7 @@ Projects that copied the older single-file `scripts/bl` can move to this package
    exec bl "$@"
    ```
 
-6. Run `bl doctor`, `bl check` and `bl validate`. Pin the minimum version in `bl.toml` with `require = ">=0.1.0"` and have CI install the same version.
+6. Two behavior notes: spec paths now resolve against the folder holding `bl.toml` (the old script used its own folder), and `[check] exempt_kinds` defaults to none, as the old template did; add `exempt_kinds = ["epic"]` if your copy exempted epics.
+7. Run `bl doctor`, `bl check` and `bl validate`. Pin the minimum version in `bl.toml` with `require = ">=0.1.0"` and have CI install the same version.
 
 The read commands print byte-identical output to the single-file script it replaces; the index is rewritten in the same key order.

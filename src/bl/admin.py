@@ -41,12 +41,20 @@ def template(name: str) -> str:
 
 
 def render_config(prefix: str, directory: str) -> str:
-    return (f"# bl project configuration. Docs: https://github.com/{REPO}/blob/main/docs/config.md\n"
+    return (f"# bl project configuration. Docs: https://github.com/{REPO}/blob/main/skills/backlog/references/config.md\n"
             f"schema = {SUPPORTED_SCHEMA}\n"
             f"# require = \">={__version__}\"\n\n"
             "[backlog]\n"
             f"prefix = \"{prefix}\"\n"
             f"dir = \"{directory}\"\n")
+
+
+def ignore_lock(root: Path, directory: str) -> None:
+    gi = root / ".gitignore"
+    line = f"{directory}/index.jsonl.lock"
+    existing = gi.read_text() if gi.exists() else ""
+    if line not in existing.splitlines():
+        gi.write_text(existing + ("" if existing.endswith("\n") or not existing else "\n") + line + "\n")
 
 
 def cmd_init(ctx: Ctx, a: argparse.Namespace) -> None:
@@ -67,11 +75,7 @@ def cmd_init(ctx: Ctx, a: argparse.Namespace) -> None:
     readme = backlog / "README.md"
     if not readme.exists():
         readme.write_text(template("backlog-README.md").replace("<PREFIX>", prefix))
-    gi = root / ".gitignore"
-    line = f"{directory}/index.jsonl.lock"
-    existing = gi.read_text() if gi.exists() else ""
-    if line not in existing.splitlines():
-        gi.write_text(existing + ("" if existing.endswith("\n") or not existing else "\n") + line + "\n")
+    ignore_lock(root, directory)
     print(f"initialized {backlog} (prefix {prefix}); wrote {cfg_path.name}")
     print("next: bl add --title ... --area ... --kind ... --severity ... --problem ... --rice 3,3,3,3")
 
@@ -117,8 +121,15 @@ def cmd_migrate(ctx: Ctx, a: argparse.Namespace) -> None:
         else:
             text = f"schema = {SUPPORTED_SCHEMA}\n" + text
         cfg_path.write_text(text)
+    directory = str(ctx.cfg.backlog_dir.relative_to(ctx.cfg.root)) if ctx.cfg.backlog_dir.is_relative_to(ctx.cfg.root) \
+        else DEFAULT_DIR
+    ignore_lock(ctx.cfg.root, directory)
     ctx.wrote("migrate")
     print(f"migrated to schema {SUPPORTED_SCHEMA}")
+    print("note: the single-file script required --marketing when closing some kinds, and bl does not until you "
+          "declare it. If you relied on that, add a [[close.require]] table to bl.toml "
+          "(see skills/backlog/references/config.md).")
+    print("note: spec paths now resolve against the folder holding bl.toml, not the script's folder.")
 
 
 def latest_release() -> str | None:

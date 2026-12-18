@@ -196,8 +196,8 @@ def cmd_edit(ctx: Ctx, a: argparse.Namespace) -> None:
         if name in PROTECTED:
             hint = "close/reopen" if name in ("status", "closed") else "add"
             raise BlError(f"'{name}' is managed by `bl {hint}`, not editable here")
-        if name not in KEY_ORDER:
-            editable = [k for k in KEY_ORDER if k not in PROTECTED]
+        if name not in KEY_ORDER and name not in ctx.cfg.extra_fields:
+            editable = [k for k in KEY_ORDER if k not in PROTECTED] + list(ctx.cfg.extra_fields)
             raise BlError(f"unknown field '{name}'. editable: {', '.join(editable)}")
         if name in clears:
             raise BlError(f"'{name}' given to both --set and --clear")
@@ -401,7 +401,10 @@ def cmd_archive(ctx: Ctx, a: argparse.Namespace) -> None:
     if not done:
         print("no done/deprecated tickets to archive")
         return
-    ctx.store.dump(ctx.store.load_archive() + done, ctx.cfg.archive)
+    have = ctx.store.load_archive()
+    seen = {o.get("id") for o in have}
+    # Archive first and skip ids already there, so a run that died between the two writes can simply be rerun.
+    ctx.store.dump(have + [o for o in done if o.get("id") not in seen], ctx.cfg.archive)
     ctx.store.dump(keep)
     ctx.wrote("archive")
     print(f"archived {len(done)} closed ticket(s) to {os.path.relpath(ctx.cfg.archive, os.getcwd())}; "

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 (2026-12-17)
+
+Fixes from an independent review that ran bl against a second project's real 502 line index.
+
+- The index write follows a symlinked index to its real file instead of replacing the link, writes UTF-8, syncs before the swap and removes its temp file on failure.
+- `bl.toml` is found from the `BL_INDEX` location when the working directory has none, so a close gate no longer vanishes when a scratch or absolute index is used; a `BL_CONFIG` that does not exist is an error.
+- The after-write hook runs only for the configured index (not for `BL_INDEX` scratch files), and a failing hook makes the command exit 3 with the write kept.
+- `bl archive` writes the archive first and skips ids already there, so a run that died between the two writes can be rerun without duplicates.
+- Reading commands fail with a clear message when the index file does not exist, and a malformed row (not an object, or no id) fails cleanly instead of with a traceback. Python older than 3.11 gets a plain message.
+- New keys: `[groom] epic_kinds` (what `bl groom` calls an epic) and `[fields] extra` (project fields `bl edit --set` may change). `[check] exempt_kinds` now defaults to none, matching the original script; set `["epic"]` to exempt epics.
+- `[[close.require]]` refuses names that collide with ticket fields or `--note`.
+- `bl groom`: a ticket's own id no longer counts as a citation, a `#N` only counts as a pull request after words like PR or "waits on", and `--check-prs` looks pull requests up in parallel with a shorter timeout.
+- `bl migrate` adds the lock-file ignore line and tells you when the old hard-coded close rule has no equivalent yet; docs point at files that exist; the hook example commits only the backlog path.
+
 ## 0.1.1 (2026-12-17)
 
 - agent-lanes.md: a bulk change to the index (migration or backfill) is not merged by hand when other writers keep editing; take the other side's file, re-run the transform, hold shared-index pushes while it is in review, and finish with `bl validate` and `bl check`. Source: the first team to run a whole-index rewrite while the operator kept filing tickets.
