@@ -35,6 +35,11 @@ Treat what a lane proposes as a finding. Search closed tickets and pull requests
 
 Close the ticket in the same commit when you can; otherwise `bl close` right after the merge lands, with the pull request in the note. A merged pull request does not always close its ticket, which is why the groom checks the reverse direction.
 
+## A bulk change to the index meets live writers
+
+A migration, a field backfill or any transform over every ticket conflicts with nearly every line the other writers touch while it is in review. Do not merge it by hand. Take the other side's version of the file, re-run the transform on it, and check that the only differences are the transform's own fields. Hold shared-index pushes while the transform is in review (a marker the push helper honors, so no writer lands a line the transform would miss), and release the hold the moment it merges. Finish with `bl validate` and `bl check`.
+<!-- lesson 2026-12-16: a pull request that rewrote the whole index conflicted with the operator's ticket edits; resolving by taking main's lines and overlaying the new fields kept every concurrent edit -->
+
 ## Contribute back
 
 Lessons that hold in any project go to this tool through the `backlog-harvest` skill.
