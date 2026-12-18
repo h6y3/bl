@@ -25,7 +25,7 @@ bl edit ACME-012 --set severity=high --append-update "what changed"
 bl close ACME-012 --note "what shipped"
 bl check            # every open ticket has a valid RICE score and class
 bl validate         # schema, duplicate ids, status drift, missing spec files
-bl groom [--rubric] [--check-prs]   # findings and draft labels, never edits
+bl groom [--rubric] [--check-prs]   # findings (incl. open tickets already named in a commit) and draft labels, never edits
 ```
 
 Never hand-edit `index.jsonl` and never change it with an ad-hoc `jq` or `python` one-liner. If `bl` cannot express an edit, that is a gap in the tool: add a command or flag (see the `backlog-harvest` skill), then use it.

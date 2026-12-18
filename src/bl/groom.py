@@ -10,10 +10,12 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import re
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
 from .commands import Ctx
@@ -52,6 +54,39 @@ def pr_state(num: str) -> str:
     return str(data.get("state", "unknown")).lower()
 
 
+def landed_commits(ctx: Ctx, ids: set[str]) -> dict[str, str]:
+    """Map each id in `ids` to the first (newest) commit that cites it, as `<short hash> <subject>`.
+
+    Reads the newest `[groom] landed_commits` commits in one `git log` pass, skipping commits that
+    touch only the backlog folder (they add or close tickets; they do not land work). Returns an
+    empty map when the setting is 0, git is missing, or the project is not in a repository.
+    """
+    limit = ctx.cfg.landed_commits
+    if not ids or limit <= 0 or not shutil.which("git"):
+        return {}
+    argv = ["git", "log", f"--max-count={limit}", "--format=%x1e%h %s%x1f%b"]
+    try:
+        rel = os.path.relpath(ctx.cfg.backlog_dir, ctx.cfg.root)
+    except ValueError:
+        rel = ".."
+    if not rel.startswith(".."):
+        argv += ["--", ".", f":(exclude){Path(rel).as_posix()}"]
+    try:
+        proc = subprocess.run(argv, cwd=ctx.cfg.root, capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    if proc.returncode != 0:
+        return {}
+    cite = re.compile(r"(?<![A-Za-z0-9])" + re.escape(ctx.cfg.prefix) + r"-\d+(?!\d)")
+    found: dict[str, str] = {}
+    for entry in proc.stdout.split("\x1e"):
+        head, _, body = entry.partition("\x1f")
+        for tid in cite.findall(head + "\n" + body):
+            if tid in ids and tid not in found:
+                found[tid] = head.strip()
+    return found
+
+
 def groom_rows(ctx: Ctx, stale_days: int, check_prs: bool) -> list[dict[str, Any]]:
     rows = ctx.store.load()
     everything = rows + ctx.store.load_archive()
@@ -62,6 +97,7 @@ def groom_rows(ctx: Ctx, stale_days: int, check_prs: bool) -> list[dict[str, Any
         cited.update(re.findall(re.escape(ctx.cfg.prefix) + r"-\d+", str(o.get("update", "")) + str(o.get("problem", ""))))
         referenced.update(cited - {o.get("id")})
     now = datetime.date.today()
+    landed = landed_commits(ctx, {str(o["id"]) for o in rows if o.get("status") in OPEN_STATUSES})
     out: list[dict[str, Any]] = []
     for o in rows:
         if o.get("status") not in OPEN_STATUSES:
@@ -97,6 +133,8 @@ def groom_rows(ctx: Ctx, stale_days: int, check_prs: bool) -> list[dict[str, Any
             flags.append("mentions PR " + ", ".join(f"#{n}" for n in prs) + " (rerun with --check-prs)")
         if o.get("kind") in ctx.cfg.epic_kinds and o["id"] not in referenced:
             flags.append("epic with no ticket citing it: needs decomposing")
+        if o["id"] in landed:
+            flags.append(f"landed in commit {landed[o['id']]}: verify the fix and close it instead of building it again")
         cls = work_class(o)
         if o.get("kind") in ctx.cfg.epic_kinds and o["id"] not in referenced:
             label = "NEEDS_DECOMPOSE"
@@ -108,6 +146,8 @@ def groom_rows(ctx: Ctx, stale_days: int, check_prs: bool) -> list[dict[str, Any
             label = "VERIFY"
         elif open_deps:
             label = "BLOCKED_BY_DEPENDENCY"
+        elif o["id"] in landed:
+            label = "VERIFY"
         else:
             label = "STARTABLE_NOW"
         out.append({"id": o["id"], "title": o.get("title", ""), "class": cls, "suggested": label, "flags": flags})

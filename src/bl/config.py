@@ -42,6 +42,7 @@ class Config:
     after_write: str | None = None
     require_version: str | None = None
     stale_days: int = 30
+    landed_commits: int = 500
 
     @property
     def id_re(self) -> re.Pattern[str]:
@@ -137,4 +138,5 @@ def load_config(start: Path | None = None) -> Config:
         after_write=str(hooks["after_write"]) if hooks.get("after_write") else None,
         require_version=str(data["require"]) if data.get("require") else None,
         stale_days=int(data.get("groom", {}).get("stale_days", 30)),
+        landed_commits=max(0, int(data.get("groom", {}).get("landed_commits", 500))),
     )

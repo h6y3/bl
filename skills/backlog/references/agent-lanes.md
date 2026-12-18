@@ -35,6 +35,11 @@ Treat what a lane proposes as a finding. Search closed tickets and pull requests
 
 Close the ticket in the same commit when you can; otherwise `bl close` right after the merge lands, with the pull request in the note. A merged pull request does not always close its ticket, which is why the groom checks the reverse direction.
 
+Make the close part of the landing step itself: the landing command or checklist includes `bl close ID --note <commit>`, so no landed work leaves its ticket open.
+
+Before you brief or build any open ticket, search the history for its id in landed commit subjects and bodies (`bl groom` flags such tickets, or run `git log --grep=<id>`). If the id is there, verify the fix and close the ticket instead of building it again.
+<!-- lesson 2026-12-17: a ticket whose fix had already merged stayed open, was briefed and was built a second time; another stayed open after its merge and was offered again -->
+
 ## A bulk change to the index meets live writers
 
 A migration, a field backfill or any transform over every ticket conflicts with nearly every line the other writers touch while it is in review. Do not merge it by hand. Take the other side's version of the file, re-run the transform on it, and check that the only differences are the transform's own fields. Hold shared-index pushes while the transform is in review (a marker the push helper honors, so no writer lands a line the transform would miss), and release the hold the moment it merges. Finish with `bl validate` and `bl check`.

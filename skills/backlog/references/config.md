@@ -16,6 +16,7 @@ exempt_kinds = []             # kinds `bl check` does not require a score for (d
 [groom]
 stale_days = 30               # `bl groom` flags tickets untouched this long
 epic_kinds = ["epic"]         # kinds `bl groom` treats as epics (flagged when no ticket cites them)
+landed_commits = 500          # `bl groom` scans this many recent commits for open ticket ids; 0 turns it off
 
 [fields]
 extra = ["size", "next_step"] # extra scalar fields `bl edit --set` may change (project conventions)

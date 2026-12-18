@@ -1,5 +1,7 @@
 import json
 import re
+import shutil
+import subprocess
 import unittest
 
 from helpers import Project
@@ -81,6 +83,71 @@ class Groom(Project):
         out = self.bl("groom", "--rubric").stdout
         self.assertIn("BLOCKED_ON_GATE", out)
         self.assertIn("VERIFY", out)
+
+    def commit(self, message: str, path: str = "code.txt") -> None:
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_text(message)
+        git = ["git", "-c", "user.name=t", "-c", "user.email=none"]
+        subprocess.run([*git, "add", path], cwd=self.root, check=True)
+        subprocess.run([*git, "commit", "-q", "-m", message], cwd=self.root, check=True)
+
+    def test_groom_flags_open_ticket_whose_id_is_in_a_commit_subject_or_body(self) -> None:
+        a = self.add("landed by subject")
+        b = self.add("landed by body")
+        c = self.add("never mentioned")
+        self.commit(f"Fix the parser ({a})")
+        self.commit(f"Tidy up\n\nCloses {b} for good.", "other.txt")
+        out = self.bl("groom").stdout
+        self.assertIn("landed in commit", out)
+        self.assertEqual(out.count("landed in commit"), 2)
+        self.assertNotRegex(out, rf"{c}\s")
+        self.assertRegex(self.bl("groom", "--rubric").stdout, rf"{a}\s+VERIFY")
+        self.assertRegex(self.bl("groom", "--rubric").stdout, rf"{c}\s+STARTABLE_NOW")
+
+    def test_landed_match_uses_word_boundaries(self) -> None:
+        short = self.add("short id")  # ACME-001
+        for _ in range(11):
+            self.add("filler")
+        self.commit("Fix ACME-0010 and myACME-001 and ACME-0011x")
+        self.assertNotIn("landed in commit", self.bl("groom").stdout)
+        self.assertEqual(short, "ACME-001")
+        self.commit("Fix ACME-001.", "again.txt")
+        out = self.bl("groom").stdout
+        self.assertEqual(out.count("landed in commit"), 1)
+
+    def test_landed_ignores_commits_that_only_touch_the_backlog(self) -> None:
+        a = self.add()
+        self.commit(f"backlog: add {a}", "docs/backlog/notes.md")
+        self.assertNotIn("landed in commit", self.bl("groom").stdout)
+
+    def test_landed_ignores_closed_tickets(self) -> None:
+        a = self.add()
+        self.commit(f"Fix {a}")
+        self.bl("close", a)
+        self.assertNotIn("landed in commit", self.bl("groom").stdout)
+
+    def test_landed_check_skips_quietly_without_a_repository_or_git(self) -> None:
+        a = self.add()
+        self.commit(f"Fix {a}")
+        out = self.bl("groom", env={"PATH": ""}).stdout
+        self.assertNotIn("landed in commit", out)
+        shutil.rmtree(self.root / ".git")
+        p = self.bl("groom", env={"GIT_CEILING_DIRECTORIES": str(self.root.parent)})
+        self.assertNotIn("landed in commit", p.stdout)
+        self.assertEqual(p.stderr, "")
+
+    def test_landed_scan_is_capped_and_can_be_turned_off(self) -> None:
+        a = self.add()
+        self.commit(f"Fix {a}")
+        self.commit("Unrelated one", "b.txt")
+        self.commit("Unrelated two", "c.txt")
+        cfg = self.root / "bl.toml"
+        cfg.write_text(cfg.read_text() + "\n[groom]\nlanded_commits = 2\n")
+        self.assertNotIn("landed in commit", self.bl("groom").stdout)
+        cfg.write_text(cfg.read_text().replace("landed_commits = 2", "landed_commits = 3"))
+        self.assertIn("landed in commit", self.bl("groom").stdout)
+        cfg.write_text(cfg.read_text().replace("landed_commits = 3", "landed_commits = 0"))
+        self.assertNotIn("landed in commit", self.bl("groom").stdout)
 
     def test_epic_nobody_cites_needs_decomposing(self) -> None:
         e = self.add("big", kind="epic", rice="3,3,3,3")

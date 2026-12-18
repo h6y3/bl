@@ -1,6 +1,6 @@
 {
   "name": "backlog",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "bl: a small in-repo backlog with RICE scoring, work classes and grooming rituals, as a CLI and two skills.",
   "author": { "name": "h6y3" },
   "homepage": "https://github.com/h6y3/bl",

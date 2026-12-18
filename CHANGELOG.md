@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 (2026-12-17)
+
+- `bl groom` flags an open ticket whose id appears in a commit subject or body, and labels it VERIFY in `--rubric`: the work probably landed, so verify and close instead of briefing a second build. The id must match whole (ACME-12 does not match ACME-123), commits that only touch the backlog folder are skipped, and the check skips quietly without git or a repository. New key `[groom] landed_commits` (default 500 commits, 0 turns it off).
+- agent-lanes.md and grooming.md: the landing step includes `bl close ID --note <commit>`, and an open ticket is searched for in landed commits before it is briefed. Source: a fix that had already merged was briefed and built twice, and another ticket stayed open after its merge.
+
 ## 0.2.0 (2026-12-17)
 
 Fixes from an independent review that ran bl against a second project's real 502 line index.

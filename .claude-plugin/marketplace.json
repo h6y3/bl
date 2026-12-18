@@ -7,7 +7,7 @@
       "name": "backlog",
       "source": "./",
       "description": "bl CLI (bin/bl), the backlog skill and the backlog-harvest skill.",
-      "version": "0.2.0"
+      "version": "0.3.0"
     }
   ]
 }
