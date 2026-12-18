@@ -29,6 +29,8 @@ Equal scores rank by: tickets marked `flow` first (they touch the owner's daily 
 <!-- lesson 2026-12-16: owner ruling: failures of the assistant's own communication, gateway, provider, auth and scheduled jobs rate high Reach and Impact -->
 - **A score ranks value, not truth.** Check the premise before building: see [premise-checks.md](premise-checks.md). Cut Confidence to 1 when the premise cannot be checked.
 <!-- lesson 2026-12-16: of the first ten lanes launched from a RICE ranking, three found their ticket already fixed or not reproducible, and two duplicated open pull requests -->
+- **Work that needs another party costs more Effort.** A ticket that needs a second team, session or reviewer to build, decide or run something beyond the routine review and install handoff takes one step more Effort than the work alone (1 becomes 3, 3 becomes 9, 9 stays 9), because it waits in that party's queue and passes a live gate you do not control. Say in the ticket which party and which step.
+<!-- lesson 2026-12-17: owner ruling in a project with a separate operator session: tickets that need the operator rank below work one session can finish -->
 - **A method the owner chose wins.** If the owner prefers another scale, store it in the ticket's `notes` and say so in `bl.toml`; do not run two methods side by side.
 
 ## Scoring a whole backlog once
