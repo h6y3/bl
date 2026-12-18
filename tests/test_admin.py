@@ -1,4 +1,5 @@
 import json
+import re
 import unittest
 
 from helpers import Project
@@ -44,7 +45,7 @@ class Migrate(Project):
 
     def test_doctor_enforces_a_required_version(self) -> None:
         cfg = self.root / "bl.toml"
-        cfg.write_text(cfg.read_text().replace('# require = ">=0.1.0"', 'require = ">=99.0.0"'))
+        cfg.write_text(re.sub(r'# require = ".*"', 'require = ">=99.0.0"', cfg.read_text()))
         self.assertIn("requires", self.bl("doctor", ok=False).stderr)
 
 
