@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 (2026-12-17)
+
+- rice.md: a ticket that needs a second team, session or reviewer to build, decide or run something takes one step more Effort, so work one party can finish ranks above work that waits in another party's queue. Source: an owner ruling in a project with a separate operator session.
+
 ## 0.3.0 (2026-12-17)
 
 - `bl groom` flags an open ticket whose id appears in a commit subject or body, and labels it VERIFY in `--rubric`: the work probably landed, so verify and close instead of briefing a second build. The id must match whole (ACME-12 does not match ACME-123), commits that only touch the backlog folder are skipped, and the check skips quietly without git or a repository. New key `[groom] landed_commits` (default 500 commits, 0 turns it off).
