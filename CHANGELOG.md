@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 (2026-12-21)
+
+- `bl recheck ID [ID ...] [--note TEXT]` now rechecks several blockers in one command, all or nothing: an unknown id, a ticket with no blocker, or anything the single-id form refuses prints that same error naming the id and writes nothing, a repeated id is rechecked once, and the single-id form is unchanged. Reason: re-verifying many blockers one command at a time is error-prone in shell loops.
+
 ## 0.5.0 (2026-12-21)
 
 - New ticket fields `blocked_on` (who or what holds it) and `blocked_checked` (local `YYYY-MM-DDTHH:MM` of the last check), so a blocker is data the tool reads instead of text a reader has to trust. `bl edit --set` may set them like any content field.

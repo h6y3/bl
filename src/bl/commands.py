@@ -335,16 +335,20 @@ def cmd_block(ctx: Ctx, a: argparse.Namespace) -> None:
 
 def cmd_recheck(ctx: Ctx, a: argparse.Namespace) -> None:
     rows = ctx.store.load()
-    o = ctx.store.find(rows, a.id)
-    if not blocked_text(o):
-        raise BlError(f"{a.id} has no blocked_on; set it first with `bl block {a.id} --on TEXT`", 2)
-    o["blocked_checked"] = now_stamp()
-    if a.note:
-        append_update(o, f"blocker rechecked: {a.note}")
-    rows[rows.index(o)] = ordered(o)
+    ids = list(dict.fromkeys(a.id))
+    tickets = [ctx.store.find(rows, bid) for bid in ids]
+    for bid, o in zip(ids, tickets):
+        if not blocked_text(o):
+            raise BlError(f"{bid} has no blocked_on; set it first with `bl block {bid} --on TEXT`", 2)
+    for bid, o in zip(ids, tickets):
+        o["blocked_checked"] = now_stamp()
+        if a.note:
+            append_update(o, f"blocker rechecked: {a.note}")
+        rows[rows.index(o)] = ordered(o)
     ctx.store.dump(rows)
-    ctx.wrote("recheck", a.id)
-    print(f"{a.id}: blocker rechecked")
+    for bid in ids:
+        ctx.wrote("recheck", bid)
+        print(f"{bid}: blocker rechecked")
 
 
 def cmd_unblock(ctx: Ctx, a: argparse.Namespace) -> None:

@@ -81,7 +81,7 @@ More: [docs/quickstart.md](docs/quickstart.md), [migrating from a copied `script
 | `bl add` | file a ticket; needs `--rice` |
 | `bl edit ID` | `--set FIELD=VALUE`, `--append-update`, `--add-depends`, `--clear` |
 | `bl block ID --on TEXT` | record who or what holds an open ticket, and log it |
-| `bl recheck ID` | confirm the recorded blocker still holds (refreshes the check time) |
+| `bl recheck ID [ID ...]` | confirm the recorded blockers still hold (refreshes the check time); all or nothing |
 | `bl unblock ID` | clear the blocker and log it |
 | `bl rice ID R I C E` | set or replace the score; keeps the class unless `--class` |
 | `bl class ID CLASS` | change only the work class |

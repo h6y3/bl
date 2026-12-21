@@ -27,7 +27,7 @@ Put the duplicate-pull-request search in the command that launches a lane: read 
 A hold, a due date or a scheduled check that exists only in an operator's notes is lost on the next restart. Put it on the ticket (class HELD plus an update line with the absolute date) and let the groom check it.
 <!-- lesson 2026-12-16: an overdue gated run was found late because its hold lived only in the operator's notes -->
 
-Work that waits on another party is recorded with `bl block ID --on "who or what"`, naming the owner, not only in update text: `bl next` reads that field, so a blocker written into prose leaves the ticket looking startable. `bl recheck ID` refreshes the check time once you have confirmed the blocker still holds, and `bl unblock ID` clears it.
+Work that waits on another party is recorded with `bl block ID --on "who or what"`, naming the owner, not only in update text: `bl next` reads that field, so a blocker written into prose leaves the ticket looking startable. `bl recheck ID [ID ...]` refreshes the check time once you have confirmed the blockers still hold, and `bl unblock ID` clears one.
 <!-- lesson 2026-12-21: a heartbeat agent kept reporting that nothing was unblocked without checking each ticket -->
 
 ## A lane's tickets are findings, not commitments

@@ -48,7 +48,7 @@ Runs once per write event after the lock is released, with `BL_EVENT` (`add`, `e
 
 ## Blockers and freshness
 
-A ticket that waits on another party carries `blocked_on` (who or what holds it) and `blocked_checked` (local `YYYY-MM-DDTHH:MM`, when someone last confirmed the blocker still holds). `bl block`, `bl recheck` and `bl unblock` write both fields for you. `bl next` reads them: a blocker checked within `[next] fresh_hours` (default 2, `--fresh-hours` overrides) counts as current, and anything older, missing, malformed or more than a few minutes in the future is a ticket whose blocker someone must verify again. `bl groom` reports the stale ones.
+A ticket that waits on another party carries `blocked_on` (who or what holds it) and `blocked_checked` (local `YYYY-MM-DDTHH:MM`, when someone last confirmed the blocker still holds). `bl block`, `bl recheck` and `bl unblock` write both fields for you; `bl recheck` takes one or more ids and writes nothing unless every id has a blocker. `bl next` reads them: a blocker checked within `[next] fresh_hours` (default 2, `--fresh-hours` overrides) counts as current, and anything older, missing, malformed or more than a few minutes in the future is a ticket whose blocker someone must verify again. `bl groom` reports the stale ones.
 <!-- lesson 2026-12-21: a heartbeat agent kept reporting that nothing was unblocked without checking each ticket -->
 
 ## Concurrency

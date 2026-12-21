@@ -5,5 +5,5 @@ import sys
 if sys.version_info < (3, 11):
     raise SystemExit("bl needs Python 3.11 or newer (found %d.%d)" % sys.version_info[:2])
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 SUPPORTED_SCHEMA = 1
