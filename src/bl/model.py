@@ -19,7 +19,8 @@ SEV_RANK = {"high": 0, "medium": 1, "low": 2}
 # Canonical key order for rows; unknown keys keep their place after these.
 KEY_ORDER = ["id", "title", "area", "kind", "severity", "status", "target",
              "phase", "created", "closed", "source", "files", "spec", "problem",
-             "fix", "verify", "depends_on", "notes", "rice", "flow", "update"]
+             "fix", "verify", "depends_on", "notes", "blocked_on", "blocked_checked", "rice",
+             "flow", "update"]
 RICE_LEVELS = (1, 3, 9)
 RICE_RULE = ("RICE rule: give R,I,C,E as four integers, each exactly 1, 3 or 9 "
              "(base 3; Effort is the divisor), for example --rice 9,3,3,1")
@@ -47,6 +48,38 @@ def ordered(o: Ticket) -> Ticket:
         if k not in out:
             out[k] = o[k]
     return out
+
+
+STAMP_FORMAT = "%Y-%m-%dT%H:%M"
+
+
+def now_stamp() -> str:
+    return datetime.datetime.now().strftime(STAMP_FORMAT)
+
+
+def parse_stamp(text: object) -> datetime.datetime | None:
+    """A local `YYYY-MM-DDTHH:MM` stamp, or None when it is missing or malformed."""
+    if not isinstance(text, str):
+        return None
+    try:
+        return datetime.datetime.strptime(text, STAMP_FORMAT)
+    except ValueError:
+        return None
+
+
+def blocked_text(o: Ticket) -> str:
+    text = o.get("blocked_on")
+    return text.strip() if isinstance(text, str) else ""
+
+
+def blocker_state(o: Ticket, fresh_hours: int, now: datetime.datetime) -> str:
+    """`actionable`, `recheck` or `blocked` for one ticket, by the freshness of its blocker stamp."""
+    if not blocked_text(o):
+        return "actionable"
+    stamp = parse_stamp(o.get("blocked_checked"))
+    if stamp is None or now - stamp > datetime.timedelta(hours=fresh_hours):
+        return "recheck"
+    return "blocked"
 
 
 def append_update(o: Ticket, note: str) -> None:
