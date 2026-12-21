@@ -95,6 +95,20 @@ class Validate(Project):
         self.assertIn("no 'closed'", p.stderr)
         self.assertEqual(a, "ACME-001")
 
+    def test_validate_flags_malformed_and_future_blocker_stamps(self) -> None:
+        bad = self.add("bad stamp")
+        self.bl("edit", bad, "--set", "blocked_on=owner", "--set", "blocked_checked=yesterday")
+        future = self.add("future stamp")
+        self.bl("edit", future, "--set", "blocked_on=owner", "--set", "blocked_checked=2099-01-01T00:00")
+        p = self.bl("validate", ok=False)
+        self.assertIn("blocked_checked must be a YYYY-MM-DDTHH:MM stamp", p.stderr)
+        self.assertIn("blocked_checked is in the future", p.stderr)
+
+    def test_validate_flags_a_check_stamp_without_a_blocker(self) -> None:
+        a = self.add()
+        self.bl("edit", a, "--set", "blocked_checked=2026-01-01T00:00")
+        self.assertIn("blocked_checked is set without blocked_on", self.bl("validate", ok=False).stderr)
+
     def test_validate_flags_an_id_that_is_archived(self) -> None:
         a = self.add()
         self.bl("close", a)

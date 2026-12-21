@@ -14,8 +14,8 @@ from .config import Config
 from .model import (CLASSES, KEY_ORDER, LIST_FIELDS, OPEN_STATUSES, PROTECTED, REQUIRED, RICE_LEVELS,
                     RICE_RULE, SEV_RANK, SEVERITIES, STATUSES, BlError, Ticket, append_update,
                     backfillable, blocked_text, blocker_state, current_rice, legacy_matches, make_rice,
-                    norm_class, now_stamp, ordered, parse_rice, parse_stamp, rice_line, rice_ok, today,
-                    work_class)
+                    norm_class, now_stamp, ordered, parse_rice, parse_stamp, rice_line, rice_ok, stamp_in_future,
+                    today, work_class)
 from .store import Store
 
 
@@ -102,6 +102,8 @@ def _blocker_line(o: Ticket, now: datetime.datetime) -> str:
     if stamp is None:
         state = "checked stamp unreadable" if o.get("blocked_checked") else "never checked"
         return f"    blocked on: {blocked_text(o)} ({state})"
+    if stamp_in_future(stamp, now):
+        return f"    blocked on: {blocked_text(o)} (stamp in the future)"
     return f"    blocked on: {blocked_text(o)} (checked {_age_text(stamp, now)} ago)"
 
 
@@ -114,16 +116,17 @@ def cmd_next(ctx: Ctx, a: argparse.Namespace) -> None:
         groups[blocker_state(o, fresh, now)].append(o)
     for items in groups.values():
         items.sort(key=lambda o: rank_key(ctx, o))
+    nothing = not groups["actionable"] and not groups["recheck"] and bool(groups["blocked"])
     if a.json:
         ids = {k: [o["id"] for o in v] for k, v in groups.items()}
         print(json.dumps({"next": ids["actionable"][0] if ids["actionable"] else None, **ids,
-                          "fresh_hours": fresh}))
+                          "fresh_hours": fresh, "nothing_to_do": nothing}))
         return
     if not rows:
         print("(no open work tickets)")
         return
     blocks: list[list[str]] = []
-    if not groups["actionable"] and not groups["recheck"] and groups["blocked"]:
+    if nothing:
         blocks.append([f"NOTHING TO DO: all {len(groups['blocked'])} open work tickets are blocked and each "
                        f"blocker was verified within {fresh} hours."])
     if groups["actionable"]:
@@ -219,6 +222,8 @@ def cmd_close(ctx: Ctx, a: argparse.Namespace) -> None:
             o[rule.field] = value
     o["status"] = "done"
     o["closed"] = today()
+    o.pop("blocked_on", None)
+    o.pop("blocked_checked", None)
     if a.note:
         append_update(o, a.note)
     rows[rows.index(o)] = ordered(o)
@@ -345,6 +350,8 @@ def cmd_recheck(ctx: Ctx, a: argparse.Namespace) -> None:
 def cmd_unblock(ctx: Ctx, a: argparse.Namespace) -> None:
     rows = ctx.store.load()
     o = ctx.store.find(rows, a.id)
+    if not blocked_text(o) and not o.get("blocked_checked"):
+        raise BlError(f"{a.id} has no blocker to clear; use `bl block {a.id} --on TEXT` to set one", 2)
     o.pop("blocked_on", None)
     o.pop("blocked_checked", None)
     append_update(o, "unblocked" + (f": {a.note}" if a.note else ""))
@@ -480,6 +487,14 @@ def validate_rows(ctx: Ctx, rows: list[Ticket]) -> list[str]:
                             + ", ".join(CLASSES))
         if "flow" in o and not isinstance(o["flow"], bool):
             problems.append(f"{bid}: flow must be true or false")
+        if o.get("blocked_on") or o.get("blocked_checked"):
+            stamp = parse_stamp(o.get("blocked_checked"))
+            if not blocked_text(o):
+                problems.append(f"{bid}: blocked_checked is set without blocked_on")
+            elif o.get("blocked_checked") and stamp is None:
+                problems.append(f"{bid}: blocked_checked must be a YYYY-MM-DDTHH:MM stamp")
+            elif stamp is not None and stamp_in_future(stamp, datetime.datetime.now()):
+                problems.append(f"{bid}: blocked_checked is in the future")
         if o.get("spec") and not ctx.store.spec_path(o["spec"]).exists():
             problems.append(f"{bid}: spec file '{o['spec']}' is missing")
     return problems

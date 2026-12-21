@@ -11,7 +11,7 @@ Reserve any other single-writer sequence (migration numbers, for example) on the
 
 ## Fill lanes from the ranking
 
-`bl ls --rank` lists WORK tickets by score. Launch from the top, not in filing order. At each cycle's beat run `bl check`; if it fails, score the unscored tickets now. Start the beat with `bl next` instead: it ranks the actionable tickets, lists the blockers that need a check, and prints NOTHING TO DO only when every open work ticket has a blocker verified within `[next] fresh_hours`.
+`bl ls --rank` lists WORK tickets by score. Launch from the top, not in filing order. Start each cycle's beat with `bl next` first: it ranks the actionable tickets, lists the blockers that need a check, and prints NOTHING TO DO only when every open work ticket has a blocker verified within `[next] fresh_hours`. Run `bl check` as well; if it fails, score the unscored tickets now.
 
 ## First step of every lane brief
 

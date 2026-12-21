@@ -4,12 +4,17 @@ import re
 import unittest
 
 from helpers import Project
+from bl.model import blocker_state
 
 STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$")
 
 
 def minutes_ago(n: int) -> str:
     return (datetime.datetime.now() - datetime.timedelta(minutes=n)).strftime("%Y-%m-%dT%H:%M")
+
+
+def minutes_ahead(n: int) -> str:
+    return (datetime.datetime.now() + datetime.timedelta(minutes=n)).strftime("%Y-%m-%dT%H:%M")
 
 
 class BlockWorkflow(Project):
@@ -114,7 +119,8 @@ class Next(Project):
         self.bl("block", c, "--on", "owner")
         self.bl("edit", c, "--set", "blocked_checked=2020-01-01T00:00")
         data = json.loads(self.bl("next", "--json").stdout)
-        self.assertEqual(data, {"next": a, "actionable": [a], "recheck": [c], "blocked": [b], "fresh_hours": 2})
+        self.assertEqual(data, {"next": a, "actionable": [a], "recheck": [c], "blocked": [b],
+                                "fresh_hours": 2, "nothing_to_do": False})
 
     def test_fresh_hours_zero_makes_an_old_stamp_stale(self) -> None:
         a = self.add()
@@ -124,12 +130,67 @@ class Next(Project):
         self.assertIn("RECHECK (1;", out)
         self.assertNotIn("BLOCKED", out)
 
+    def test_a_stamp_in_the_future_is_recheck_not_blocked_forever(self) -> None:
+        a = self.add("future stamp")
+        self.bl("block", a, "--on", "owner")
+        self.bl("edit", a, "--set", "blocked_checked=2099-01-01T00:00")
+        out = self.bl("next").stdout
+        self.assertIn("RECHECK (1;", out)
+        self.assertIn("stamp in the future", out)
+        self.assertNotIn("NOTHING TO DO", out)
+
+    def test_a_stamp_three_minutes_ahead_is_still_fresh(self) -> None:
+        a = self.add("skewed clock")
+        self.bl("block", a, "--on", "owner")
+        self.bl("edit", a, "--set", f"blocked_checked={minutes_ahead(3)}")
+        out = self.bl("next").stdout
+        self.assertIn("BLOCKED (1):", out)
+        self.assertIn("NOTHING TO DO", out)
+
+    def test_nothing_to_do_needs_no_recheck_ticket_either(self) -> None:
+        fresh = self.add("fresh", "9,9,9,1")
+        stale = self.add("stale", "1,1,1,1")
+        self.bl("block", fresh, "--on", "owner one")
+        self.bl("block", stale, "--on", "owner two")
+        self.bl("edit", stale, "--set", "blocked_checked=2020-01-01T00:00")
+        out = self.bl("next").stdout
+        self.assertNotIn("NOTHING TO DO", out)
+        recheck, blocked = out.split("RECHECK (1;", 1)[1].split("BLOCKED (1):", 1)
+        self.assertIn(stale, recheck)
+        self.assertNotIn(fresh, recheck)
+        self.assertIn(fresh, blocked)
+
+    def test_json_reports_nothing_to_do(self) -> None:
+        a = self.add("held")
+        self.bl("block", a, "--on", "owner")
+        self.assertTrue(json.loads(self.bl("next", "--json").stdout)["nothing_to_do"])
+        self.bl("edit", a, "--set", "blocked_checked=2020-01-01T00:00")
+        self.assertFalse(json.loads(self.bl("next", "--json").stdout)["nothing_to_do"])
+        self.bl("close", a)
+        self.assertFalse(json.loads(self.bl("next", "--json").stdout)["nothing_to_do"])
+
     def test_fresh_hours_override_shows_under_blocked_again(self) -> None:
         a = self.add()
         self.bl("block", a, "--on", "owner")
         self.bl("edit", a, "--set", f"blocked_checked={minutes_ago(150)}")
         self.assertIn("RECHECK (1;", self.bl("next").stdout)
         self.assertIn("BLOCKED (1):", self.bl("next", "--fresh-hours", "3").stdout)
+
+
+class FreshBoundary(Project):
+    def test_the_boundary_itself_is_still_blocked(self) -> None:
+        ticket = {"blocked_on": "owner", "blocked_checked": "2026-01-01T09:00"}
+        edge = datetime.datetime(2026, 1, 1, 10, 0)
+        self.assertEqual(blocker_state(ticket, 1, edge), "blocked")
+        self.assertEqual(blocker_state(ticket, 1, edge + datetime.timedelta(minutes=1)), "recheck")
+
+    def test_fifty_nine_minutes_is_blocked_and_sixty_one_is_recheck(self) -> None:
+        a = self.add("edge")
+        self.bl("block", a, "--on", "owner")
+        self.bl("edit", a, "--set", f"blocked_checked={minutes_ago(59)}")
+        self.assertIn("BLOCKED (1):", self.bl("next", "--fresh-hours", "1").stdout)
+        self.bl("edit", a, "--set", f"blocked_checked={minutes_ago(61)}")
+        self.assertIn("RECHECK (1;", self.bl("next", "--fresh-hours", "1").stdout)
 
 
 class RecheckAndUnblock(Project):
@@ -153,6 +214,14 @@ class RecheckAndUnblock(Project):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("blocked_on", p.stderr)
 
+    def test_unblock_without_a_blocker_fails_and_writes_nothing(self) -> None:
+        a = self.add()
+        before = self.index.read_text()
+        p = self.bl("unblock", a, ok=False)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("no blocker", p.stderr)
+        self.assertEqual(self.index.read_text(), before)
+
     def test_unblock_clears_both_fields_and_logs(self) -> None:
         a = self.add()
         self.bl("block", a, "--on", "owner")
@@ -174,6 +243,19 @@ class Visibility(Project):
         data = json.loads(self.bl("ls", "--json").stdout)[0]
         self.assertEqual(data["blocked_on"], "owner: platform")
         self.assertNotIn("[blocked:", json.dumps(data))
+
+    def test_close_drops_the_blocker_and_reopen_does_not_restore_it(self) -> None:
+        a = self.add()
+        self.bl("block", a, "--on", "owner")
+        self.bl("close", a)
+        row = self.rows()[0]
+        self.assertNotIn("blocked_on", row)
+        self.assertNotIn("blocked_checked", row)
+        self.bl("reopen", a)
+        row = self.rows()[0]
+        self.assertEqual(row["status"], "open")
+        self.assertNotIn("blocked_on", row)
+        self.assertNotIn("blocked_checked", row)
 
     def test_groom_reports_a_stale_blocker(self) -> None:
         a = self.add("waiting")

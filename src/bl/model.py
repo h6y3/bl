@@ -51,6 +51,8 @@ def ordered(o: Ticket) -> Ticket:
 
 
 STAMP_FORMAT = "%Y-%m-%dT%H:%M"
+# Clock skew and DST can push a fresh stamp slightly past `now`; beyond this it is not a check.
+FUTURE_GRACE = datetime.timedelta(minutes=5)
 
 
 def now_stamp() -> str:
@@ -67,6 +69,11 @@ def parse_stamp(text: object) -> datetime.datetime | None:
         return None
 
 
+def stamp_in_future(stamp: datetime.datetime, now: datetime.datetime) -> bool:
+    """True when a stamp lies more than `FUTURE_GRACE` after `now`."""
+    return stamp - now > FUTURE_GRACE
+
+
 def blocked_text(o: Ticket) -> str:
     text = o.get("blocked_on")
     return text.strip() if isinstance(text, str) else ""
@@ -77,7 +84,7 @@ def blocker_state(o: Ticket, fresh_hours: int, now: datetime.datetime) -> str:
     if not blocked_text(o):
         return "actionable"
     stamp = parse_stamp(o.get("blocked_checked"))
-    if stamp is None or now - stamp > datetime.timedelta(hours=fresh_hours):
+    if stamp is None or stamp_in_future(stamp, now) or now - stamp > datetime.timedelta(hours=fresh_hours):
         return "recheck"
     return "blocked"
 
