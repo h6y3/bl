@@ -10,8 +10,9 @@ from collections.abc import Callable, Sequence
 
 from . import SUPPORTED_SCHEMA, __version__
 from .admin import cmd_doctor, cmd_init, cmd_migrate, cmd_version
-from .commands import (Ctx, cmd_add, cmd_archive, cmd_check, cmd_class, cmd_close, cmd_edit, cmd_ls,
-                       cmd_next_id, cmd_reopen, cmd_rice, cmd_rice_backfill, cmd_show, cmd_stats, cmd_validate)
+from .commands import (Ctx, cmd_add, cmd_archive, cmd_block, cmd_check, cmd_class, cmd_close, cmd_edit, cmd_ls,
+                       cmd_next, cmd_next_id, cmd_recheck, cmd_reopen, cmd_rice, cmd_rice_backfill, cmd_show,
+                       cmd_stats, cmd_unblock, cmd_validate)
 from .config import Config, load_config
 from .groom import cmd_groom
 from .model import BlError
@@ -19,10 +20,11 @@ from .store import Store
 
 Handler = Callable[[Ctx, argparse.Namespace], None]
 
-WRITERS = {cmd_add, cmd_edit, cmd_close, cmd_reopen, cmd_archive, cmd_rice, cmd_class}
+WRITERS = {cmd_add, cmd_edit, cmd_close, cmd_reopen, cmd_archive, cmd_rice, cmd_class, cmd_block, cmd_recheck,
+           cmd_unblock}
 # Commands that run before or without a usable, current-schema index.
 UNGATED = {cmd_init, cmd_migrate, cmd_doctor, cmd_version}
-READERS = {cmd_ls, cmd_stats, cmd_check, cmd_validate, cmd_groom}
+READERS = {cmd_ls, cmd_next, cmd_stats, cmd_check, cmd_validate, cmd_groom}
 
 
 def build_parser(cfg: Config) -> argparse.ArgumentParser:
@@ -42,6 +44,12 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
     s.add_argument("--by-phase", action="store_true", dest="by_phase", help="group and sort by phase")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_ls)
+
+    s = sub.add_parser("next", help="the next ticket to work, and every blocker that needs a check")
+    s.add_argument("--fresh-hours", type=int, dest="fresh_hours",
+                   help="a blocker verified within this many hours is current (default: [next] fresh_hours)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_next)
 
     s = sub.add_parser("show", help="print one ticket")
     s.add_argument("id")
@@ -74,6 +82,22 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
     s = sub.add_parser("reopen", help="flip back to open")
     s.add_argument("id")
     s.set_defaults(fn=cmd_reopen)
+
+    s = sub.add_parser("block", help="record who or what holds an open ticket")
+    s.add_argument("id")
+    s.add_argument("--on", required=True, help="the owner or thing that holds it")
+    s.add_argument("--note")
+    s.set_defaults(fn=cmd_block)
+
+    s = sub.add_parser("recheck", help="confirm a recorded blocker still holds")
+    s.add_argument("id")
+    s.add_argument("--note")
+    s.set_defaults(fn=cmd_recheck)
+
+    s = sub.add_parser("unblock", help="clear a recorded blocker")
+    s.add_argument("id")
+    s.add_argument("--note")
+    s.set_defaults(fn=cmd_unblock)
 
     s = sub.add_parser("edit", help="edit content fields (not id, status or lifecycle)")
     s.add_argument("id")

@@ -21,6 +21,9 @@ landed_commits = 500          # `bl groom` scans this many recent commits for op
 [fields]
 extra = ["size", "next_step"] # extra scalar fields `bl edit --set` may change (project conventions)
 
+[next]
+fresh_hours = 2              # a blocker checked within this many hours counts as current for `bl next` and `bl groom`
+
 [[close.require]]             # repeat for each required field
 field = "marketing"           # becomes `bl close ID --marketing VALUE`
 kinds = ["feature", "ux"]     # only these kinds must supply it
@@ -41,7 +44,12 @@ after_write = "git add docs/backlog && git commit -m \"backlog: $BL_EVENT $BL_ID
 
 ## The after-write hook
 
-Runs once per write event after the lock is released, with `BL_EVENT` (`add`, `edit`, `close`, `reopen`, `rice`, `class`, `archive`, `rice-backfill`, `migrate`), `BL_ID`, `BL_INDEX` and `BL_PREFIX` in the environment, from the project root. A failing hook prints a warning and makes the command exit 3; the write is not undone. The hook runs only for the configured index, never for a `BL_INDEX` scratch file. Use a pathspec on `git commit` (as above) so it does not commit other staged files. Off by default. Use it to commit, push or notify; keep it fast and idempotent.
+Runs once per write event after the lock is released, with `BL_EVENT` (`add`, `edit`, `close`, `reopen`, `rice`, `class`, `block`, `recheck`, `unblock`, `archive`, `rice-backfill`, `migrate`), `BL_ID`, `BL_INDEX` and `BL_PREFIX` in the environment, from the project root. A failing hook prints a warning and makes the command exit 3; the write is not undone. The hook runs only for the configured index, never for a `BL_INDEX` scratch file. Use a pathspec on `git commit` (as above) so it does not commit other staged files. Off by default. Use it to commit, push or notify; keep it fast and idempotent.
+
+## Blockers and freshness
+
+A ticket that waits on another party carries `blocked_on` (who or what holds it) and `blocked_checked` (local `YYYY-MM-DDTHH:MM`, when someone last confirmed the blocker still holds). `bl block`, `bl recheck` and `bl unblock` write both fields for you. `bl next` reads them: a blocker checked within `[next] fresh_hours` (default 2, `--fresh-hours` overrides) counts as current, and anything older, missing, malformed or more than a few minutes in the future is a ticket whose blocker someone must verify again. `bl groom` reports the stale ones.
+<!-- lesson 2026-12-21: a heartbeat agent kept reporting that nothing was unblocked without checking each ticket -->
 
 ## Concurrency
 

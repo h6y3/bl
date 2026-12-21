@@ -43,6 +43,7 @@ class Config:
     require_version: str | None = None
     stale_days: int = 30
     landed_commits: int = 500
+    next_fresh_hours: int = 2
 
     @property
     def id_re(self) -> re.Pattern[str]:
@@ -123,6 +124,7 @@ def load_config(start: Path | None = None) -> Config:
         else index.parent / "index.archive.jsonl"
     check: dict[str, Any] = data.get("check", {})
     hooks: dict[str, Any] = data.get("hooks", {})
+    nxt: dict[str, Any] = data.get("next", {})
     return Config(
         root=root,
         prefix=prefix,
@@ -139,4 +141,5 @@ def load_config(start: Path | None = None) -> Config:
         require_version=str(data["require"]) if data.get("require") else None,
         stale_days=int(data.get("groom", {}).get("stale_days", 30)),
         landed_commits=max(0, int(data.get("groom", {}).get("landed_commits", 500))),
+        next_fresh_hours=max(0, int(nxt.get("fresh_hours", 2))),
     )

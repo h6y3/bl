@@ -17,11 +17,15 @@ description: Use when a project keeps its backlog with the bl CLI, or when asked
 
 ```bash
 bl ls [--rank] [--status all] [--area X] [--class VERIFY | --all-classes] [--json]
+bl next [--fresh-hours N] [--json]   # actionable in rank order, blockers to recheck, blocked
 bl show ACME-012
 bl add --title T --area A --kind K --severity S --problem P --rice R,I,C,E [--class WORK] [--flow] [--depends ACME-001] [--spec FILE]
 bl rice ACME-012 9 3 3 1 [--class VERIFY]
 bl class ACME-012 HELD
 bl edit ACME-012 --set severity=high --append-update "what changed"
+bl block ACME-012 --on "owner: platform team"   # who or what holds it, logged
+bl recheck ACME-012 --note "owner confirms it still waits"
+bl unblock ACME-012 --note "owner answered"
 bl close ACME-012 --note "what shipped"
 bl check            # every open ticket has a valid RICE score and class
 bl validate         # schema, duplicate ids, status drift, missing spec files
@@ -39,6 +43,8 @@ Never hand-edit `index.jsonl` and never change it with an ad-hoc `jq` or `python
 - **Search closed tickets before filing.** A finding that matches a closed ticket is a regression: file it against the old id and ask what brought it back.
 - **Close in the same commit as the fix**, with a note that says what shipped. Keep the line for the trail.
 - **Dates are absolute.** Write `2027-01-01`, never "next week".
+- **Nothing to do is checked, not assumed.** Start a heartbeat with `bl next`. Work the first actionable ticket; for each recheck ticket verify the blocker from its source, then `bl recheck` or `bl unblock`. Say nothing is unblocked only when `bl next` prints NOTHING TO DO, and name the owners from the blocked list.
+<!-- lesson 2026-12-21: a heartbeat agent kept reporting that nothing was unblocked without checking each ticket -->
 
 ## The rituals
 

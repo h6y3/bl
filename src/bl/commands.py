@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import datetime
 import json
 import os
 from dataclasses import dataclass, field
@@ -12,8 +13,9 @@ from typing import Any
 from .config import Config
 from .model import (CLASSES, KEY_ORDER, LIST_FIELDS, OPEN_STATUSES, PROTECTED, REQUIRED, RICE_LEVELS,
                     RICE_RULE, SEV_RANK, SEVERITIES, STATUSES, BlError, Ticket, append_update,
-                    backfillable, current_rice, legacy_matches, make_rice, norm_class, ordered, parse_rice, rice_line,
-                    rice_ok, today, work_class)
+                    backfillable, blocked_text, blocker_state, current_rice, legacy_matches, make_rice,
+                    norm_class, now_stamp, ordered, parse_rice, parse_stamp, rice_line, rice_ok, stamp_in_future,
+                    today, work_class)
 from .store import Store
 
 
@@ -32,6 +34,22 @@ def rank_key(ctx: Ctx, o: Ticket) -> tuple[int, ...]:
     if not rice_ok(rc):
         return (1, 0, 0, 0, ctx.store.id_num(o["id"]))
     return (0, -rc["score"], 0 if o.get("flow") is True else 1, rc["e"], ctx.store.id_num(o["id"]))
+
+
+def ticket_line(o: Ticket, ranked: bool = False, show_class: bool = False) -> str:
+    """One ticket as a row; `ranked` shows the score column, as `ls --rank` does."""
+    tag = f"{o.get('area', '?')}/{o.get('kind', '?')}"
+    title = o.get("title", "")
+    if len(title) > 46:
+        title = title[:45] + "..."
+    ph = o.get("phase", "")
+    if ranked:
+        rc = o.get("rice")
+        ph = f"score {rc['score']}" if rice_ok(rc) else "unscored"
+        if o.get("flow") is True:
+            ph += " flow"
+    col = f"{work_class(o):<10} " if show_class else ""
+    return f"{o['id']:<7} {o.get('status', '?'):<8} {col}{ph:<17} {tag:<16} {o.get('severity', '?'):<3} {title}"
 
 
 def cmd_ls(ctx: Ctx, a: argparse.Namespace) -> None:
@@ -61,19 +79,75 @@ def cmd_ls(ctx: Ctx, a: argparse.Namespace) -> None:
         print("(no matching tickets)")
         return
     for o in rows:
-        tag = f"{o.get('area', '?')}/{o.get('kind', '?')}"
-        title = o.get("title", "")
-        if len(title) > 46:
-            title = title[:45] + "..."
-        ph = o.get("phase", "")
-        if a.rank:
-            rc = o.get("rice")
-            ph = f"score {rc['score']}" if rice_ok(rc) else "unscored"
-            if o.get("flow") is True:
-                ph += " flow"
-        col = f"{work_class(o):<10} " if a.all_classes else ""
-        print(f"{o['id']:<7} {o.get('status', '?'):<8} {col}{ph:<17} {tag:<16} {o.get('severity', '?'):<3} {title}")
+        line = ticket_line(o, a.rank, a.all_classes)
+        if blocked_text(o):
+            line += f"  [blocked: {blocked_text(o)}]"
+        print(line)
     print(f"\n{len(rows)} ticket(s).")
+
+
+def _age_text(stamp: datetime.datetime, now: datetime.datetime) -> str:
+    minutes = max(0, int((now - stamp).total_seconds() // 60))
+    days, rest = divmod(minutes, 1440)
+    hours, mins = divmod(rest, 60)
+    if days:
+        return f"{days}d {hours}h"
+    if hours:
+        return f"{hours}h {mins}m"
+    return f"{mins}m"
+
+
+def _blocker_line(o: Ticket, now: datetime.datetime) -> str:
+    stamp = parse_stamp(o.get("blocked_checked"))
+    if stamp is None:
+        state = "checked stamp unreadable" if o.get("blocked_checked") else "never checked"
+        return f"    blocked on: {blocked_text(o)} ({state})"
+    if stamp_in_future(stamp, now):
+        return f"    blocked on: {blocked_text(o)} (stamp in the future)"
+    return f"    blocked on: {blocked_text(o)} (checked {_age_text(stamp, now)} ago)"
+
+
+def cmd_next(ctx: Ctx, a: argparse.Namespace) -> None:
+    fresh = a.fresh_hours if a.fresh_hours is not None else ctx.cfg.next_fresh_hours
+    now = datetime.datetime.now()
+    rows = [o for o in ctx.store.load() if o.get("status") in OPEN_STATUSES and work_class(o) == "WORK"]
+    groups: dict[str, list[Ticket]] = {"actionable": [], "recheck": [], "blocked": []}
+    for o in rows:
+        groups[blocker_state(o, fresh, now)].append(o)
+    for items in groups.values():
+        items.sort(key=lambda o: rank_key(ctx, o))
+    nothing = not groups["actionable"] and not groups["recheck"] and bool(groups["blocked"])
+    if a.json:
+        ids = {k: [o["id"] for o in v] for k, v in groups.items()}
+        print(json.dumps({"next": ids["actionable"][0] if ids["actionable"] else None, **ids,
+                          "fresh_hours": fresh, "nothing_to_do": nothing}))
+        return
+    if not rows:
+        print("(no open work tickets)")
+        return
+    blocks: list[list[str]] = []
+    if nothing:
+        blocks.append([f"NOTHING TO DO: all {len(groups['blocked'])} open work tickets are blocked and each "
+                       f"blocker was verified within {fresh} hours."])
+    if groups["actionable"]:
+        lines = [f"ACTIONABLE ({len(groups['actionable'])}, ranked; work the first one):"]
+        for i, o in enumerate(groups["actionable"]):
+            line = ticket_line(o, ranked=True)
+            lines.append("-> " + line if i == 0 else line)
+        blocks.append(lines)
+    for name in ("recheck", "blocked"):
+        if not groups[name]:
+            continue
+        if name == "recheck":
+            head = (f"RECHECK ({len(groups[name])}; verify each blocker still holds, "
+                    "then `bl recheck ID` or `bl unblock ID`):")
+        else:
+            head = f"BLOCKED ({len(groups[name])}):"
+        lines = [head]
+        for o in groups[name]:
+            lines += [ticket_line(o, ranked=True), _blocker_line(o, now)]
+        blocks.append(lines)
+    print("\n\n".join("\n".join(b) for b in blocks))
 
 
 def cmd_show(ctx: Ctx, a: argparse.Namespace) -> None:
@@ -148,6 +222,8 @@ def cmd_close(ctx: Ctx, a: argparse.Namespace) -> None:
             o[rule.field] = value
     o["status"] = "done"
     o["closed"] = today()
+    o.pop("blocked_on", None)
+    o.pop("blocked_checked", None)
     if a.note:
         append_update(o, a.note)
     rows[rows.index(o)] = ordered(o)
@@ -238,6 +314,51 @@ def cmd_edit(ctx: Ctx, a: argparse.Namespace) -> None:
     ctx.store.dump(rows)
     ctx.wrote("edit", a.id)
     print(f"edited {a.id}: " + "; ".join(changes))
+
+
+def cmd_block(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    o = ctx.store.find(rows, a.id)
+    if o.get("status") not in OPEN_STATUSES:
+        raise BlError(f"{a.id} is {o.get('status')}; only an open or in-progress ticket can be blocked", 2)
+    text = (a.on or "").strip()
+    if not text:
+        raise BlError("--on needs the owner or thing that holds this ticket", 2)
+    o["blocked_on"] = text
+    o["blocked_checked"] = now_stamp()
+    append_update(o, f"blocked on: {text}" + (f": {a.note}" if a.note else ""))
+    rows[rows.index(o)] = ordered(o)
+    ctx.store.dump(rows)
+    ctx.wrote("block", a.id)
+    print(f"blocked {a.id} on: {text}")
+
+
+def cmd_recheck(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    o = ctx.store.find(rows, a.id)
+    if not blocked_text(o):
+        raise BlError(f"{a.id} has no blocked_on; set it first with `bl block {a.id} --on TEXT`", 2)
+    o["blocked_checked"] = now_stamp()
+    if a.note:
+        append_update(o, f"blocker rechecked: {a.note}")
+    rows[rows.index(o)] = ordered(o)
+    ctx.store.dump(rows)
+    ctx.wrote("recheck", a.id)
+    print(f"{a.id}: blocker rechecked")
+
+
+def cmd_unblock(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    o = ctx.store.find(rows, a.id)
+    if not blocked_text(o) and not o.get("blocked_checked"):
+        raise BlError(f"{a.id} has no blocker to clear; use `bl block {a.id} --on TEXT` to set one", 2)
+    o.pop("blocked_on", None)
+    o.pop("blocked_checked", None)
+    append_update(o, "unblocked" + (f": {a.note}" if a.note else ""))
+    rows[rows.index(o)] = ordered(o)
+    ctx.store.dump(rows)
+    ctx.wrote("unblock", a.id)
+    print(f"unblocked {a.id}")
 
 
 def cmd_rice(ctx: Ctx, a: argparse.Namespace) -> None:
@@ -366,6 +487,14 @@ def validate_rows(ctx: Ctx, rows: list[Ticket]) -> list[str]:
                             + ", ".join(CLASSES))
         if "flow" in o and not isinstance(o["flow"], bool):
             problems.append(f"{bid}: flow must be true or false")
+        if o.get("blocked_on") or o.get("blocked_checked"):
+            stamp = parse_stamp(o.get("blocked_checked"))
+            if not blocked_text(o):
+                problems.append(f"{bid}: blocked_checked is set without blocked_on")
+            elif o.get("blocked_checked") and stamp is None:
+                problems.append(f"{bid}: blocked_checked must be a YYYY-MM-DDTHH:MM stamp")
+            elif stamp is not None and stamp_in_future(stamp, datetime.datetime.now()):
+                problems.append(f"{bid}: blocked_checked is in the future")
         if o.get("spec") and not ctx.store.spec_path(o["spec"]).exists():
             problems.append(f"{bid}: spec file '{o['spec']}' is missing")
     return problems

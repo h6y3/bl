@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from .commands import Ctx
-from .model import OPEN_STATUSES, Ticket, rice_ok, work_class
+from .model import OPEN_STATUSES, Ticket, blocker_state, rice_ok, work_class
 
 DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 PR_RE = re.compile(r"(?:\b(?:pr|pull request|pull|merged in|merged via|waits? on|waiting on|blocked on|via)\s*|\()#(\d{1,6})\b",
@@ -97,6 +97,7 @@ def groom_rows(ctx: Ctx, stale_days: int, check_prs: bool) -> list[dict[str, Any
         cited.update(re.findall(re.escape(ctx.cfg.prefix) + r"-\d+", str(o.get("update", "")) + str(o.get("problem", ""))))
         referenced.update(cited - {o.get("id")})
     now = datetime.date.today()
+    now_dt = datetime.datetime.now()
     landed = landed_commits(ctx, {str(o["id"]) for o in rows if o.get("status") in OPEN_STATUSES})
     out: list[dict[str, Any]] = []
     for o in rows:
@@ -135,6 +136,8 @@ def groom_rows(ctx: Ctx, stale_days: int, check_prs: bool) -> list[dict[str, Any
             flags.append("epic with no ticket citing it: needs decomposing")
         if o["id"] in landed:
             flags.append(f"landed in commit {landed[o['id']]}: verify the fix and close it instead of building it again")
+        if work_class(o) == "WORK" and blocker_state(o, ctx.cfg.next_fresh_hours, now_dt) == "recheck":
+            flags.append(f"blocker not verified in {ctx.cfg.next_fresh_hours} hours")
         cls = work_class(o)
         if o.get("kind") in ctx.cfg.epic_kinds and o["id"] not in referenced:
             label = "NEEDS_DECOMPOSE"

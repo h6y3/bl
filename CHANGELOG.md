@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 (2026-12-21)
+
+- New ticket fields `blocked_on` (who or what holds it) and `blocked_checked` (local `YYYY-MM-DDTHH:MM` of the last check), so a blocker is data the tool reads instead of text a reader has to trust. `bl edit --set` may set them like any content field.
+- New commands `bl block ID --on TEXT [--note]`, `bl recheck ID [--note]` and `bl unblock ID [--note]`: block refuses a ticket that is not open or in progress, recheck refreshes the stamp and logs only when given a note, unblock clears both fields. Each logs a dated update line. Reason: work waiting on a named owner was only ever recorded as prose, and a heartbeat agent kept claiming nothing was unblocked without checking.
+- New reader `bl next [--fresh-hours N] [--json]`: open WORK tickets split into ACTIONABLE (ranked like `ls --rank`), RECHECK (blocker missing, malformed or older than the freshness window) and BLOCKED, and it prints NOTHING TO DO only when every open work ticket has a recently verified blocker. New key `[next] fresh_hours`, default 2, documented in config.md. Reason: "nothing to do" becomes a state the tool verifies.
+- A `blocked_checked` stamp more than 5 minutes in the future is treated as `recheck` rather than fresh, so a negative age cannot hide a ticket behind a clock skew or a hand-set stamp; `bl next` labels that blocker line "stamp in the future", and `bl validate` flags a malformed stamp, a stamp in the future and a check stamp with no `blocked_on`.
+- `bl next --json` gains `nothing_to_do` (true exactly when the text output prints NOTHING TO DO), `bl close` drops `blocked_on` and `blocked_checked` because a done ticket carries no blocker, and `bl unblock` on a ticket with no blocker fails with a clear message and writes nothing.
+- `bl ls` appends `[blocked: TEXT]` to a ticket that carries a blocker (not in `--json`), and `bl groom` reports an open WORK ticket whose blocker was not verified within `[next] fresh_hours`.
+- grooming.md, agent-lanes.md, SKILL.md and README.md: a heartbeat starts with `bl next`, blocked work is recorded with `bl block --on` naming the owner, and "nothing to do" may be reported only when `bl next` prints NOTHING TO DO, naming the owners from the blocked list. Source: a heartbeat agent kept reporting that nothing was unblocked without checking each ticket.
+
 ## 0.4.0 (2026-12-17)
 
 - rice.md: a ticket that needs a second team, session or reviewer to build, decide or run something takes one step more Effort, so work one party can finish ranks above work that waits in another party's queue. Source: an owner ruling in a project with a separate operator session.

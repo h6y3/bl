@@ -30,6 +30,7 @@ Issue trackers drift from the code, and a backlog nobody can rank gets ignored. 
 - **Plain files.** `docs/backlog/index.jsonl` is the source of truth. Diffs are one line per change and key order is stable.
 - **Scored at filing.** `bl add` refuses without `--rice R,I,C,E`. Each factor is exactly 1, 3 or 9, so ties are rare and every score is a decision. [How the method works](skills/backlog/references/rice.md).
 - **Ranked by value, filtered by class.** `WORK`, `VERIFY`, `HELD`, `DUPLICATE`, `STALE`. Lanes fill from `bl ls --rank`, which lists `WORK` only. [Classes](skills/backlog/references/work-classes.md).
+- **Nothing to do is a state the tool verifies.** `bl next` prints NOTHING TO DO only when every open work ticket carries a blocker whose claim was checked recently; otherwise it lists what to work or which blockers to verify.
 - **Safe for concurrent writers.** An exclusive lock around every read-modify-write hands out distinct ids even when many agents file at once.
 - **Rituals included.** [Grooming](skills/backlog/references/grooming.md), [backlog review and roadmap](skills/backlog/references/backlog-review.md), [premise checks](skills/backlog/references/premise-checks.md) and [rules for agent operators](skills/backlog/references/agent-lanes.md), as a Claude Code skill and as plain Markdown.
 - **Zero dependencies.** Python 3.11 or newer, standard library only, strictly typed.
@@ -61,6 +62,7 @@ bl init --prefix ACME                  # writes bl.toml, docs/backlog/index.json
 bl add --title "Checkout shows the wrong currency" --area web --kind bug --severity high \
        --problem "EUR carts render with a dollar sign" --rice 9,3,3,1
 bl ls --rank                           # what to work on next
+bl next                                # actionable, recheck and blocked, in one view
 bl edit ACME-001 --append-update "reproduced on main"
 bl close ACME-001 --note "fixed in the checkout formatter"
 bl check && bl validate                # wire these into pre-commit or CI
@@ -74,9 +76,13 @@ More: [docs/quickstart.md](docs/quickstart.md), [migrating from a copied `script
 |---------|------|
 | `bl init` | create `bl.toml`, an empty index, a README and a `.gitignore` line |
 | `bl ls` | list and filter; `--rank` orders by RICE (WORK only), `--all-classes`, `--class`, `--json` |
+| `bl next` | actionable tickets in rank order, blockers to recheck, and blocked tickets; `--fresh-hours`, `--json` |
 | `bl show ID` | one ticket plus a spec-file check |
 | `bl add` | file a ticket; needs `--rice` |
 | `bl edit ID` | `--set FIELD=VALUE`, `--append-update`, `--add-depends`, `--clear` |
+| `bl block ID --on TEXT` | record who or what holds an open ticket, and log it |
+| `bl recheck ID` | confirm the recorded blocker still holds (refreshes the check time) |
+| `bl unblock ID` | clear the blocker and log it |
 | `bl rice ID R I C E` | set or replace the score; keeps the class unless `--class` |
 | `bl class ID CLASS` | change only the work class |
 | `bl close ID` / `bl reopen ID` | lifecycle; `close` may require configured fields |
