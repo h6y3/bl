@@ -30,6 +30,7 @@ bl block ACME-012 --on "owner: platform team"   # who or what holds it, logged
 bl recheck ACME-012 [ACME-014 ...] --note "owner confirms it still waits"
 bl unblock ACME-012 --note "owner answered"
 bl close ACME-012 --note "what shipped"
+bl close ACME-012 --rare-event --landed SHA --exercised run.log --signal S --reopen-if R   # see references/rare-event-close.md
 bl check            # every open ticket has a valid RICE score and class
 bl validate         # schema, duplicate ids, status drift, missing spec files
 bl groom [--rubric] [--check-prs]   # findings (incl. open tickets already named in a commit) and draft labels, never edits
