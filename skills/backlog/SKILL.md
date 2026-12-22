@@ -13,13 +13,14 @@ description: Use when a project keeps its backlog with the bl CLI, or when asked
 2. A new project: `bl init --prefix ACME`. An existing project with the older single-file `scripts/bl`: `bl migrate` (dry run) then `bl migrate --apply`.
 3. Read the open work in rank order: `bl ls --rank`. Lanes and people fill from the top of this list.
 
+Take the first ACTIONABLE ticket of `bl next`. To leave it, record why with `bl defer ID --why TEXT` (undo with `bl undefer ID`); do not rank work with priority labels such as P1 or P2.
+
 ## The commands you use daily
 
 ```bash
 bl ls [--rank] [--status all] [--area X] [--class VERIFY | --all-classes] [--json]
-bl next [--fresh-hours N] [--json]   # actionable in rank order, blockers to recheck, blocked
-
-Take the first ACTIONABLE ticket of `bl next`. To leave it, record why with `bl defer ID --why TEXT` (undo with `bl undefer ID`); do not rank work with priority labels such as P1 or P2.
+bl next [--fresh-hours N] [--json]   # actionable in rank order, holds to recheck, blocked, deferred
+bl defer ACME-012 --why "waits for a second user"   # leave the top ticket on purpose; `bl undefer` puts it back
 bl show ACME-012
 bl add --title T --area A --kind K --severity S --problem P --rice R,I,C,E [--class WORK] [--flow] [--depends ACME-001] [--spec FILE]
 bl rice ACME-012 9 3 3 1 [--class VERIFY]
