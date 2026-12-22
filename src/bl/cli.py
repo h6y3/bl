@@ -89,8 +89,8 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
     s.add_argument("--note")
     s.set_defaults(fn=cmd_block)
 
-    s = sub.add_parser("recheck", help="confirm a recorded blocker still holds")
-    s.add_argument("id")
+    s = sub.add_parser("recheck", help="confirm recorded blockers still hold")
+    s.add_argument("id", nargs="+", metavar="ID")
     s.add_argument("--note")
     s.set_defaults(fn=cmd_recheck)
 

@@ -24,7 +24,7 @@ bl rice ACME-012 9 3 3 1 [--class VERIFY]
 bl class ACME-012 HELD
 bl edit ACME-012 --set severity=high --append-update "what changed"
 bl block ACME-012 --on "owner: platform team"   # who or what holds it, logged
-bl recheck ACME-012 --note "owner confirms it still waits"
+bl recheck ACME-012 [ACME-014 ...] --note "owner confirms it still waits"
 bl unblock ACME-012 --note "owner answered"
 bl close ACME-012 --note "what shipped"
 bl check            # every open ticket has a valid RICE score and class

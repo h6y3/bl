@@ -222,6 +222,45 @@ class RecheckAndUnblock(Project):
         self.assertIn("no blocker", p.stderr)
         self.assertEqual(self.index.read_text(), before)
 
+    def test_recheck_takes_several_ids_and_logs_the_note_for_each(self) -> None:
+        a, b, c = self.add("one"), self.add("two"), self.add("three")
+        for bid in (a, b, c):
+            self.bl("block", bid, "--on", "owner")
+            self.bl("edit", bid, "--set", "blocked_checked=2020-01-01T00:00")
+        out = self.bl("recheck", a, b, c, "--note", "all three still wait")
+        for bid in (a, b, c):
+            self.assertIn(f"{bid}: blocker rechecked", out.stdout)
+            row = next(r for r in self.rows() if r["id"] == bid)
+            self.assertNotEqual(row["blocked_checked"], "2020-01-01T00:00")
+            self.assertRegex(str(row["blocked_checked"]), STAMP)
+            self.assertIn("blocker rechecked: all three still wait", str(row["update"]))
+
+    def test_recheck_with_one_unblocked_id_writes_nothing_and_names_it(self) -> None:
+        a, b = self.add("blocked"), self.add("free")
+        self.bl("block", a, "--on", "owner")
+        before = self.index.read_text()
+        p = self.bl("recheck", a, b, ok=False)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn(f"{b} has no blocked_on", p.stderr)
+        self.assertNotIn(a, p.stderr)
+        self.assertEqual(self.index.read_text(), before)
+        self.assertEqual(self.bl("recheck", b, ok=False).stderr, p.stderr)
+
+    def test_recheck_with_an_unknown_id_writes_nothing_and_names_it(self) -> None:
+        a = self.add("blocked")
+        self.bl("block", a, "--on", "owner")
+        before = self.index.read_text()
+        p = self.bl("recheck", a, "ACME-999", "--note", "should not land", ok=False)
+        self.assertIn("ACME-999 not found", p.stderr)
+        self.assertEqual(self.index.read_text(), before)
+
+    def test_recheck_of_a_repeated_id_logs_one_line(self) -> None:
+        a = self.add()
+        self.bl("block", a, "--on", "owner")
+        out = self.bl("recheck", a, a, a, "--note", "checked once")
+        self.assertEqual(out.stdout.count("blocker rechecked"), 1)
+        self.assertEqual(str(self.rows()[0]["update"]).count("blocker rechecked"), 1)
+
     def test_unblock_clears_both_fields_and_logs(self) -> None:
         a = self.add()
         self.bl("block", a, "--on", "owner")
