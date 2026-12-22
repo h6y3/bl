@@ -56,7 +56,9 @@ def ticket_line(o: Ticket, ranked: bool = False, show_class: bool = False) -> st
 def cmd_ls(ctx: Ctx, a: argparse.Namespace) -> None:
     rows = ctx.store.load()
     if a.rare_event:
-        rows = [o for o in rows + ctx.store.load_archive() if "rare_event" in o]
+        seen = {o.get("id") for o in rows}
+        rows += [o for o in ctx.store.load_archive() if o.get("id") not in seen]
+        rows = [o for o in rows if "rare_event" in o]
     status = a.status or ("all" if a.rare_event else "open")
     if status != "all":
         rows = [o for o in rows if o.get("status") == status]
@@ -228,7 +230,7 @@ def cmd_close(ctx: Ctx, a: argparse.Namespace) -> None:
     o = ctx.store.find(rows, a.id)
     note = a.note
     if a.rare_event:
-        mark, note = rare_event_mark(ctx.cfg, o, a)
+        mark, note = rare_event_mark(ctx.cfg, o, a, rows + ctx.store.load_archive())
     elif any(getattr(a, name) for name in FLAGS):
         raise BlError("--landed, --exercised, --signal and --reopen-if belong to --rare-event", 2)
     for rule in ctx.cfg.close_rules:
@@ -257,9 +259,12 @@ def cmd_close(ctx: Ctx, a: argparse.Namespace) -> None:
 def cmd_reopen(ctx: Ctx, a: argparse.Namespace) -> None:
     rows = ctx.store.load()
     archive = ctx.store.load_archive()
-    if not any(t.get("id") == a.id for t in rows):
+    restored = not any(t.get("id") == a.id for t in rows)
+    if restored:
         rows.append(ctx.store.find(archive, a.id))
     o = ctx.store.find(rows, a.id)
+    # Another archived row may share the id: drop only the one restored, or an exact copy of the index row.
+    keep = [t for t in archive if (t is not o if restored else t != o)]
     o["status"] = "open"
     o.pop("closed", None)
     # A failure after a rare-event close means there is work again, so it goes back in the queue.
@@ -269,8 +274,8 @@ def cmd_reopen(ctx: Ctx, a: argparse.Namespace) -> None:
     rows[rows.index(o)] = ordered(o)
     ctx.store.dump(rows)
     # Index first: a run that dies here leaves a duplicate that `validate` reports, never a lost ticket.
-    if any(t.get("id") == a.id for t in archive):
-        ctx.store.dump([t for t in archive if t.get("id") != a.id], ctx.cfg.archive)
+    if len(keep) != len(archive):
+        ctx.store.dump(keep, ctx.cfg.archive)
     ctx.wrote("reopen", a.id)
     print(f"reopened {a.id}")
 

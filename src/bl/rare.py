@@ -54,12 +54,18 @@ def _landed_commit(cfg: Config, text: str, refs: list[str]) -> tuple[str, int]:
     backlog = Path(os.path.relpath(cfg.backlog_dir, cfg.root)).as_posix()
     if backlog != "." and not backlog.startswith(".."):
         skip.append(f"{prefix}{backlog}/")
-    if not any(name and not name.startswith(tuple(skip)) for name in (changed or "").split("\0")):
-        raise BlError(f"--landed {text} changes no file outside docs/ and the backlog folder", 2)
+    top = ("", prefix.rstrip("/"))  # the repository root and the project root
+
+    def is_work(name: str) -> bool:
+        note_file = name.lower().endswith(".md") and os.path.dirname(name) in top
+        return bool(name) and not name.startswith(tuple(skip)) and not note_file
+
+    if not any(is_work(name) for name in (changed or "").split("\0")):
+        raise BlError(f"--landed {text} changes no file outside docs/, top-level Markdown and the backlog folder", 2)
     return sha, int(_git(cfg, "show", "--no-patch", "--format=%ct", sha) or 0)
 
 
-def rare_event_mark(cfg: Config, o: Ticket, a: argparse.Namespace) -> tuple[dict[str, object], str]:
+def rare_event_mark(cfg: Config, o: Ticket, a: argparse.Namespace, everything: list[Ticket]) -> tuple[dict[str, object], str]:
     """Check every mechanical condition; return the `rare_event` field and the close note, or raise."""
     bid = o["id"]
     if a.note:
@@ -74,6 +80,10 @@ def rare_event_mark(cfg: Config, o: Ticket, a: argparse.Namespace) -> tuple[dict
         raise BlError(f"{bid} has a recorded blocker", 2)
     if o.get("defer_why") or o.get("defer_checked"):
         raise BlError(f"{bid} has a recorded deferral", 2)
+    needed = set(o.get("depends_on", []))
+    waiting = sorted({str(t["id"]) for t in everything if t.get("id") in needed and t.get("status") in OPEN_STATUSES})
+    if waiting:
+        raise BlError(f"{bid} depends on open {', '.join(waiting)}", 2)
     signal, reopen_if = (a.signal or "").strip(), (a.reopen_if or "").strip()
     for flag, value in (("--landed", a.landed), ("--exercised", a.exercised),
                         ("--signal", signal), ("--reopen-if", reopen_if)):

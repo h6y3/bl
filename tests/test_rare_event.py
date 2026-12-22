@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import unittest
@@ -161,6 +162,48 @@ class RareEvent(Project):
         self.assertNotIn(self.tid, (self.index.parent / "index.archive.jsonl").read_text())
         self.bl("validate")
         self.bl("reopen", "ACME-999", ok=False)
+
+    def archive_rows(self, *rows: dict[str, object]) -> None:
+        (self.index.parent / "index.archive.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    def test_reopen_of_an_index_ticket_keeps_a_different_archived_row_with_its_id(self) -> None:
+        self.close()
+        row = self.rows()[0]
+        other = {**row, "title": "another ticket"}
+        self.archive_rows(other, row)
+        self.bl("reopen", self.tid)
+        archived = (self.index.parent / "index.archive.jsonl").read_text().splitlines()
+        self.assertEqual([json.loads(line) for line in archived], [other])
+
+    def test_reopen_from_the_archive_takes_only_the_row_it_restores(self) -> None:
+        self.close()
+        row = self.rows()[0]
+        other = {**row, "title": "another ticket"}
+        self.index.write_text("")
+        self.archive_rows(row, other)
+        self.bl("reopen", self.tid)
+        self.assertEqual([r["title"] for r in self.rows()], ["waits"])
+        self.assertIn("another ticket", (self.index.parent / "index.archive.jsonl").read_text())
+
+    def test_ls_lists_one_id_once(self) -> None:
+        self.close()
+        self.archive_rows(self.rows()[0])
+        self.assertIn("1 ticket(s).", self.bl("ls", "--rare-event").stdout)
+
+    def test_top_level_markdown_is_not_landed_work(self) -> None:
+        for name in ("CHANGELOG.md", "README.md"):
+            self.refused("outside docs/", landed=self.commit(name))
+        nested = self.commit("skills/x/SKILL.md")
+        os.utime(self.root / self.log)
+        self.close(landed=nested)
+
+    def test_an_open_dependency_is_refused(self) -> None:
+        dep = self.add("needed first")
+        self.bl("edit", self.tid, "--add-depends", dep)
+        self.refused(f"depends on open {dep}")
+        self.bl("close", dep)
+        self.bl("archive")
+        self.close()
 
     def test_configured_close_fields_still_apply(self) -> None:
         with open(self.root / "bl.toml", "a") as f:

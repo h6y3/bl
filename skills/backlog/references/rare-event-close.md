@@ -23,13 +23,15 @@ bl close ACME-012 --rare-event \
 
 It refuses, and writes nothing, unless all of these hold:
 
-- the ticket is open or in progress, its class is VERIFY, and it has no recorded blocker or deferral;
+- the ticket is open or in progress, its class is VERIFY, it has no recorded blocker or deferral, and every ticket it depends on is closed;
 - the ticket has never been closed this way before;
-- each `--landed` value is a commit hash that is an ancestor of the default branch and changes at least one file outside `docs/` and the backlog folder;
+- each `--landed` value is a commit hash that is an ancestor of the default branch and changes at least one file outside `docs/`, the backlog folder and the top-level Markdown files (such as a README or a changelog);
 - `--exercised` names a file that is not empty and was modified after the newest of those commits;
 - `--signal` and `--reopen-if` are not empty.
 
 The default branch is the one `origin/HEAD` names (its local or remote copy). Without that, it is the first of `init.defaultBranch`, `main` and `master` that exists.
+
+A log inside the project root is stored as a path relative to it; a log outside the root is stored as an absolute path, which names a place on one machine.
 
 The close note is written from those values, so `--note` is refused. The ticket also gets a `rare_event` field that `bl edit` cannot set or clear. `bl ls --rare-event` lists every ticket that carries it, open, closed or archived.
 
