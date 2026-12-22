@@ -16,6 +16,7 @@ from .model import (CLASSES, KEY_ORDER, LIST_FIELDS, OPEN_STATUSES, PROTECTED, R
                     backfillable, blocked_text, defer_text, blocker_state, current_rice, legacy_matches, make_rice,
                     norm_class, now_stamp, ordered, parse_rice, parse_stamp, rice_line, rice_ok, stamp_in_future,
                     today, work_class)
+from .rare import FLAGS, rare_event_mark
 from .store import Store
 
 
@@ -54,8 +55,13 @@ def ticket_line(o: Ticket, ranked: bool = False, show_class: bool = False) -> st
 
 def cmd_ls(ctx: Ctx, a: argparse.Namespace) -> None:
     rows = ctx.store.load()
-    if a.status != "all":
-        rows = [o for o in rows if o.get("status") == a.status]
+    if a.rare_event:
+        seen = {o.get("id") for o in rows}
+        rows += [o for o in ctx.store.load_archive() if o.get("id") not in seen]
+        rows = [o for o in rows if "rare_event" in o]
+    status = a.status or ("all" if a.rare_event else "open")
+    if status != "all":
+        rows = [o for o in rows if o.get("status") == status]
     for key in ("area", "kind", "severity", "target", "phase"):
         v = getattr(a, key)
         if v:
@@ -222,6 +228,11 @@ def cmd_add(ctx: Ctx, a: argparse.Namespace) -> None:
 def cmd_close(ctx: Ctx, a: argparse.Namespace) -> None:
     rows = ctx.store.load()
     o = ctx.store.find(rows, a.id)
+    note = a.note
+    if a.rare_event:
+        mark, note = rare_event_mark(ctx.cfg, o, a, rows + ctx.store.load_archive())
+    elif any(getattr(a, name) for name in FLAGS):
+        raise BlError("--landed, --exercised, --signal and --reopen-if belong to --rare-event", 2)
     for rule in ctx.cfg.close_rules:
         value = getattr(a, f"req_{rule.field}", None)
         if o.get("kind") in rule.kinds and not value:
@@ -231,12 +242,14 @@ def cmd_close(ctx: Ctx, a: argparse.Namespace) -> None:
         value = getattr(a, f"req_{rule.field}", None)
         if value:
             o[rule.field] = value
+    if a.rare_event:
+        o["rare_event"] = mark
     o["status"] = "done"
     o["closed"] = today()
     for field in ("blocked_on", "blocked_checked", "defer_why", "defer_checked"):
         o.pop(field, None)
-    if a.note:
-        append_update(o, a.note)
+    if note:
+        append_update(o, note)
     rows[rows.index(o)] = ordered(o)
     ctx.store.dump(rows)
     ctx.wrote("close", a.id)
@@ -245,11 +258,24 @@ def cmd_close(ctx: Ctx, a: argparse.Namespace) -> None:
 
 def cmd_reopen(ctx: Ctx, a: argparse.Namespace) -> None:
     rows = ctx.store.load()
+    archive = ctx.store.load_archive()
+    restored = not any(t.get("id") == a.id for t in rows)
+    if restored:
+        rows.append(ctx.store.find(archive, a.id))
     o = ctx.store.find(rows, a.id)
+    # Another archived row may share the id: drop only the one restored, or an exact copy of the index row.
+    keep = [t for t in archive if (t is not o if restored else t != o)]
     o["status"] = "open"
     o.pop("closed", None)
+    # A failure after a rare-event close means there is work again, so it goes back in the queue.
+    if "rare_event" in o and rice_ok(o.get("rice")) and o["rice"].get("class") == "VERIFY":
+        o["rice"]["class"] = "WORK"
+        append_update(o, "reopened after a rare-event close; class WORK (was VERIFY)")
     rows[rows.index(o)] = ordered(o)
     ctx.store.dump(rows)
+    # Index first: a run that dies here leaves a duplicate that `validate` reports, never a lost ticket.
+    if len(keep) != len(archive):
+        ctx.store.dump(keep, ctx.cfg.archive)
     ctx.wrote("reopen", a.id)
     print(f"reopened {a.id}")
 

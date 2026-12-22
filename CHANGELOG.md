@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 (2026-12-22)
+
+- New `bl close ID --rare-event --landed SHA --exercised PATH --signal TEXT --reopen-if TEXT`: closes a VERIFY ticket whose live check waits on an event too rare to wait for. It refuses a ticket with a blocker, a deferral, an open dependency or an earlier rare-event close, a commit that is not on the default branch or changes only docs, top-level Markdown and the backlog, and a log that is missing, empty or older than the newest commit. It writes the close note and a `rare_event` field. The rubric, including what the command cannot check, is in rare-event-close.md. Reason: tickets with landed fixes stayed open for good.
+- `bl reopen` now also restores a ticket from the archive, and returns a ticket that carries `rare_event` to class WORK. Reason: a failure found later must reopen the same ticket.
+- New `bl ls --rare-event` lists the tickets ever closed this way, the archive included.
+- A `[[close.require]]` field may no longer be named `landed`, `exercised`, `signal` or `rare_event`.
+
 ## 0.7.0 (2026-12-21)
 
 - `bl ls` now orders by RICE, the same order as `bl next`; `--by-severity` gives the old order, and an unscored ticket shows `RICE pending`. Reason: a list sorted by severity was being read as the priority order.

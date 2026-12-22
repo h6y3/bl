@@ -30,6 +30,7 @@ bl block ACME-012 --on "owner: platform team"   # who or what holds it, logged
 bl recheck ACME-012 [ACME-014 ...] --note "owner confirms it still waits"
 bl unblock ACME-012 --note "owner answered"
 bl close ACME-012 --note "what shipped"
+bl close ACME-012 --rare-event --landed SHA --exercised run.log --signal S --reopen-if R   # see references/rare-event-close.md
 bl check            # every open ticket has a valid RICE score and class
 bl validate         # schema, duplicate ids, status drift, missing spec files
 bl groom [--rubric] [--check-prs]   # findings (incl. open tickets already named in a commit) and draft labels, never edits
@@ -40,7 +41,7 @@ Never hand-edit `index.jsonl` and never change it with an ad-hoc `jq` or `python
 ## Rules that matter
 
 - **Score at filing.** `bl add` refuses without `--rice R,I,C,E`. `--rice-later` exists for the rare ticket that cannot be scored yet, and `bl check` flags it until it is. Method: [references/rice.md](references/rice.md).
-- **Every score carries a class.** WORK is lane work, VERIFY means the fix landed and awaits a live check, HELD waits on a named gate, DUPLICATE and STALE are leftovers to close. `bl ls --rank` lists WORK only. See [references/work-classes.md](references/work-classes.md).
+- **Every score carries a class.** WORK is lane work, VERIFY means the fix landed and awaits a live check, HELD waits on a named gate, DUPLICATE and STALE are leftovers to close. `bl ls --rank` lists WORK only. See [references/work-classes.md](references/work-classes.md). A VERIFY ticket whose live check waits on a rare event may close only under [references/rare-event-close.md](references/rare-event-close.md).
 - **A score ranks value, not truth.** A top-ranked ticket can already be fixed, no longer reproduce, or be built by an open pull request. Check the premise before you build. See [references/premise-checks.md](references/premise-checks.md).
 - **One writer for the shared index.** Agents on a branch hand findings to the operator in their report; the operator files them on the main branch one `bl add` at a time. This keeps ids monotonic and `bl validate` clean.
 - **Search closed tickets before filing.** A finding that matches a closed ticket is a regression: file it against the old id and ask what brought it back.

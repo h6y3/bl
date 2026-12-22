@@ -86,7 +86,8 @@ More: [docs/quickstart.md](docs/quickstart.md), [migrating from a copied `script
 | `bl unblock ID` | clear the blocker and log it |
 | `bl rice ID R I C E` | set or replace the score; keeps the class unless `--class` |
 | `bl class ID CLASS` | change only the work class |
-| `bl close ID` / `bl reopen ID` | lifecycle; `close` may require configured fields |
+| `bl close ID` / `bl reopen ID` | lifecycle; `close` may require configured fields; `reopen` also restores an archived ticket |
+| `bl close ID --rare-event` | close a VERIFY ticket whose live check waits on a rare event, under [this rubric](skills/backlog/references/rare-event-close.md); `bl ls --rare-event` lists them |
 | `bl check` | exit 1 on an open ticket without a valid score and class |
 | `bl validate` | schema, duplicate ids, archive reuse, status drift, missing specs |
 | `bl groom` | hygiene findings and draft rubric labels; never edits |

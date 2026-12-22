@@ -25,6 +25,7 @@ Tickets live in `index.jsonl`, one JSON object per line, with an optional markdo
 | `depends_on` | no | array of ids this ticket waits on |
 | `rice` | yes for open tickets | `{"r","i","c","e","score","class"}`: R, I, C, E each exactly 1, 3 or 9, `score` = R*I*C/E (recomputed and checked), `class` one of `WORK`, `VERIFY` (fix landed, awaits a live check), `HELD`, `DUPLICATE`, `STALE`. `bl add` requires `--rice` (or the flagged `--rice-later`, which stores null). |
 | `flow` | no | `true` when the ticket touches the owner's daily flow; breaks RICE ties in `bl ls --rank` |
+| `rare_event` | no | written only by `bl close --rare-event`: `closed`, `landed`, `exercised`, `signal`, `reopen_if`. It stays after a reopen and cannot be edited. |
 | `update` | no | running log; `bl close --note` and `bl edit --append-update` add date-stamped entries joined by ` | ` |
 
 ## Spec file template
