@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 
 from . import SUPPORTED_SCHEMA, __version__
 from .admin import cmd_doctor, cmd_init, cmd_migrate, cmd_version
-from .commands import (Ctx, cmd_add, cmd_archive, cmd_block, cmd_check, cmd_class, cmd_close, cmd_edit, cmd_ls,
+from .commands import (Ctx, cmd_add, cmd_archive, cmd_block, cmd_defer, cmd_undefer, cmd_check, cmd_class, cmd_close, cmd_edit, cmd_ls,
                        cmd_next, cmd_next_id, cmd_recheck, cmd_reopen, cmd_rice, cmd_rice_backfill, cmd_show,
                        cmd_stats, cmd_unblock, cmd_validate)
 from .config import Config, load_config
@@ -36,6 +36,7 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
     s.add_argument("--status", default="open")
     for k in ("area", "kind", "severity", "target", "phase"):
         s.add_argument(f"--{k}")
+    s.add_argument("--by-severity", action="store_true", help="order by severity instead of RICE")
     s.add_argument("--rank", action="store_true",
                    help="sort by RICE score, high first (ties: flow, lower effort, lower id; unscored last); "
                         "lists WORK tickets only unless --class or --all-classes is given")
@@ -93,6 +94,16 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
     s.add_argument("id", nargs="+", metavar="ID")
     s.add_argument("--note")
     s.set_defaults(fn=cmd_recheck)
+
+    s = sub.add_parser("defer", help="leave a ticket on purpose, with the reason")
+    s.add_argument("id")
+    s.add_argument("--why", required=True)
+    s.set_defaults(fn=cmd_defer)
+
+    s = sub.add_parser("undefer", help="put a deferred ticket back in the queue")
+    s.add_argument("id")
+    s.add_argument("--note")
+    s.set_defaults(fn=cmd_undefer)
 
     s = sub.add_parser("unblock", help="clear a recorded blocker")
     s.add_argument("id")

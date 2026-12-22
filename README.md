@@ -75,8 +75,9 @@ More: [docs/quickstart.md](docs/quickstart.md), [migrating from a copied `script
 | command | does |
 |---------|------|
 | `bl init` | create `bl.toml`, an empty index, a README and a `.gitignore` line |
-| `bl ls` | list and filter; `--rank` orders by RICE (WORK only), `--all-classes`, `--class`, `--json` |
-| `bl next` | actionable tickets in rank order, blockers to recheck, and blocked tickets; `--fresh-hours`, `--json` |
+| `bl ls` | list and filter, ordered by RICE; `--by-severity`, `--rank` (WORK only), `--all-classes`, `--class`, `--json` |
+| `bl next` | actionable tickets in rank order, holds to recheck, blocked and deferred tickets; `--fresh-hours`, `--json` |
+| `bl defer`, `bl undefer` | leave a ticket on purpose with its reason, and put it back |
 | `bl show ID` | one ticket plus a spec-file check |
 | `bl add` | file a ticket; needs `--rice` |
 | `bl edit ID` | `--set FIELD=VALUE`, `--append-update`, `--add-depends`, `--clear` |

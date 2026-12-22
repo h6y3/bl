@@ -13,7 +13,7 @@ from typing import Any
 from .config import Config
 from .model import (CLASSES, KEY_ORDER, LIST_FIELDS, OPEN_STATUSES, PROTECTED, REQUIRED, RICE_LEVELS,
                     RICE_RULE, SEV_RANK, SEVERITIES, STATUSES, BlError, Ticket, append_update,
-                    backfillable, blocked_text, blocker_state, current_rice, legacy_matches, make_rice,
+                    backfillable, blocked_text, defer_text, blocker_state, current_rice, legacy_matches, make_rice,
                     norm_class, now_stamp, ordered, parse_rice, parse_stamp, rice_line, rice_ok, stamp_in_future,
                     today, work_class)
 from .store import Store
@@ -45,7 +45,7 @@ def ticket_line(o: Ticket, ranked: bool = False, show_class: bool = False) -> st
     ph = o.get("phase", "")
     if ranked:
         rc = o.get("rice")
-        ph = f"score {rc['score']}" if rice_ok(rc) else "unscored"
+        ph = f"score {rc['score']}" if rice_ok(rc) else "RICE pending"
         if o.get("flow") is True:
             ph += " flow"
     col = f"{work_class(o):<10} " if show_class else ""
@@ -68,10 +68,12 @@ def cmd_ls(ctx: Ctx, a: argparse.Namespace) -> None:
     idn = ctx.store.id_num
     if a.rank:
         rows.sort(key=lambda o: rank_key(ctx, o))
+    elif a.by_severity:
+        rows.sort(key=lambda o: (SEV_RANK.get(o.get("severity", ""), 9), idn(o["id"])))
     elif a.by_phase:
         rows.sort(key=lambda o: (o.get("phase", "~"), SEV_RANK.get(o.get("severity", ""), 9), idn(o["id"])))
     else:
-        rows.sort(key=lambda o: (SEV_RANK.get(o.get("severity", ""), 9), idn(o["id"])))
+        rows.sort(key=lambda o: rank_key(ctx, o))
     if a.json:
         print(json.dumps(rows, indent=2, ensure_ascii=False))
         return
@@ -79,9 +81,11 @@ def cmd_ls(ctx: Ctx, a: argparse.Namespace) -> None:
         print("(no matching tickets)")
         return
     for o in rows:
-        line = ticket_line(o, a.rank, a.all_classes)
+        line = ticket_line(o, not (a.by_severity or a.by_phase), a.all_classes)
         if blocked_text(o):
             line += f"  [blocked: {blocked_text(o)}]"
+        elif defer_text(o):
+            line += f"  [deferred: {defer_text(o)}]"
         print(line)
     print(f"\n{len(rows)} ticket(s).")
 
@@ -98,25 +102,29 @@ def _age_text(stamp: datetime.datetime, now: datetime.datetime) -> str:
 
 
 def _blocker_line(o: Ticket, now: datetime.datetime) -> str:
-    stamp = parse_stamp(o.get("blocked_checked"))
+    blocked = bool(blocked_text(o))
+    what = f"blocked on: {blocked_text(o)}" if blocked else f"deferred: {defer_text(o)}"
+    checked = o.get("blocked_checked" if blocked else "defer_checked")
+    stamp = parse_stamp(checked)
     if stamp is None:
-        state = "checked stamp unreadable" if o.get("blocked_checked") else "never checked"
-        return f"    blocked on: {blocked_text(o)} ({state})"
+        state = "checked stamp unreadable" if checked else "never checked"
+        return f"    {what} ({state})"
     if stamp_in_future(stamp, now):
-        return f"    blocked on: {blocked_text(o)} (stamp in the future)"
-    return f"    blocked on: {blocked_text(o)} (checked {_age_text(stamp, now)} ago)"
+        return f"    {what} (stamp in the future)"
+    return f"    {what} (checked {_age_text(stamp, now)} ago)"
 
 
 def cmd_next(ctx: Ctx, a: argparse.Namespace) -> None:
     fresh = a.fresh_hours if a.fresh_hours is not None else ctx.cfg.next_fresh_hours
     now = datetime.datetime.now()
     rows = [o for o in ctx.store.load() if o.get("status") in OPEN_STATUSES and work_class(o) == "WORK"]
-    groups: dict[str, list[Ticket]] = {"actionable": [], "recheck": [], "blocked": []}
+    groups: dict[str, list[Ticket]] = {"actionable": [], "recheck": [], "blocked": [], "deferred": []}
     for o in rows:
         groups[blocker_state(o, fresh, now)].append(o)
     for items in groups.values():
         items.sort(key=lambda o: rank_key(ctx, o))
-    nothing = not groups["actionable"] and not groups["recheck"] and bool(groups["blocked"])
+    held = groups["blocked"] + groups["deferred"]
+    nothing = not groups["actionable"] and not groups["recheck"] and bool(held)
     if a.json:
         ids = {k: [o["id"] for o in v] for k, v in groups.items()}
         print(json.dumps({"next": ids["actionable"][0] if ids["actionable"] else None, **ids,
@@ -127,22 +135,25 @@ def cmd_next(ctx: Ctx, a: argparse.Namespace) -> None:
         return
     blocks: list[list[str]] = []
     if nothing:
-        blocks.append([f"NOTHING TO DO: all {len(groups['blocked'])} open work tickets are blocked and each "
-                       f"blocker was verified within {fresh} hours."])
+        kinds = "blocked or deferred" if groups["deferred"] else "blocked"
+        each = "one" if groups["deferred"] else "blocker"
+        blocks.append([f"NOTHING TO DO: all {len(held)} open work tickets are {kinds} and each "
+                       f"{each} was verified within {fresh} hours."])
     if groups["actionable"]:
         lines = [f"ACTIONABLE ({len(groups['actionable'])}, ranked; work the first one):"]
         for i, o in enumerate(groups["actionable"]):
             line = ticket_line(o, ranked=True)
             lines.append("-> " + line if i == 0 else line)
         blocks.append(lines)
-    for name in ("recheck", "blocked"):
+    for name in ("recheck", "blocked", "deferred"):
         if not groups[name]:
             continue
         if name == "recheck":
-            head = (f"RECHECK ({len(groups[name])}; verify each blocker still holds, "
-                    "then `bl recheck ID` or `bl unblock ID`):")
+            deferred = any(not blocked_text(o) for o in groups[name])
+            head = (f"RECHECK ({len(groups[name])}; verify each blocker{' or deferral' if deferred else ''} still holds, "
+                    f"then `bl recheck ID`{', `bl undefer ID`' if deferred else ''} or `bl unblock ID`):")
         else:
-            head = f"BLOCKED ({len(groups[name])}):"
+            head = f"{name.upper()} ({len(groups[name])}):"
         lines = [head]
         for o in groups[name]:
             lines += [ticket_line(o, ranked=True), _blocker_line(o, now)]
@@ -222,8 +233,8 @@ def cmd_close(ctx: Ctx, a: argparse.Namespace) -> None:
             o[rule.field] = value
     o["status"] = "done"
     o["closed"] = today()
-    o.pop("blocked_on", None)
-    o.pop("blocked_checked", None)
+    for field in ("blocked_on", "blocked_checked", "defer_why", "defer_checked"):
+        o.pop(field, None)
     if a.note:
         append_update(o, a.note)
     rows[rows.index(o)] = ordered(o)
@@ -338,17 +349,18 @@ def cmd_recheck(ctx: Ctx, a: argparse.Namespace) -> None:
     ids = list(dict.fromkeys(a.id))
     tickets = [ctx.store.find(rows, bid) for bid in ids]
     for bid, o in zip(ids, tickets):
-        if not blocked_text(o):
+        if not blocked_text(o) and not defer_text(o):
             raise BlError(f"{bid} has no blocked_on; set it first with `bl block {bid} --on TEXT`", 2)
     for bid, o in zip(ids, tickets):
-        o["blocked_checked"] = now_stamp()
+        kind = "blocker" if blocked_text(o) else "deferral"
+        o["blocked_checked" if blocked_text(o) else "defer_checked"] = now_stamp()
         if a.note:
-            append_update(o, f"blocker rechecked: {a.note}")
+            append_update(o, f"{kind} rechecked: {a.note}")
         rows[rows.index(o)] = ordered(o)
     ctx.store.dump(rows)
     for bid in ids:
         ctx.wrote("recheck", bid)
-        print(f"{bid}: blocker rechecked")
+        print(f"{bid}: blocker rechecked" if blocked_text(tickets[ids.index(bid)]) else f"{bid}: deferral rechecked")
 
 
 def cmd_unblock(ctx: Ctx, a: argparse.Namespace) -> None:
@@ -363,6 +375,37 @@ def cmd_unblock(ctx: Ctx, a: argparse.Namespace) -> None:
     ctx.store.dump(rows)
     ctx.wrote("unblock", a.id)
     print(f"unblocked {a.id}")
+
+
+def cmd_defer(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    o = ctx.store.find(rows, a.id)
+    if o.get("status") not in OPEN_STATUSES:
+        raise BlError(f"{a.id} is {o.get('status')}; only an open or in-progress ticket can be deferred", 2)
+    why = (a.why or "").strip()
+    if not why:
+        raise BlError("--why needs the reason this ticket is being left", 2)
+    o["defer_why"] = why
+    o["defer_checked"] = now_stamp()
+    append_update(o, f"deferred: {why}")
+    rows[rows.index(o)] = ordered(o)
+    ctx.store.dump(rows)
+    ctx.wrote("defer", a.id)
+    print(f"deferred {a.id}: {why}")
+
+
+def cmd_undefer(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    o = ctx.store.find(rows, a.id)
+    if not defer_text(o) and not o.get("defer_checked"):
+        raise BlError(f"{a.id} is not deferred", 2)
+    o.pop("defer_why", None)
+    o.pop("defer_checked", None)
+    append_update(o, "undeferred" + (f": {a.note}" if a.note else ""))
+    rows[rows.index(o)] = ordered(o)
+    ctx.store.dump(rows)
+    ctx.wrote("undefer", a.id)
+    print(f"undeferred {a.id}")
 
 
 def cmd_rice(ctx: Ctx, a: argparse.Namespace) -> None:
@@ -499,6 +542,10 @@ def validate_rows(ctx: Ctx, rows: list[Ticket]) -> list[str]:
                 problems.append(f"{bid}: blocked_checked must be a YYYY-MM-DDTHH:MM stamp")
             elif stamp is not None and stamp_in_future(stamp, datetime.datetime.now()):
                 problems.append(f"{bid}: blocked_checked is in the future")
+        if o.get("defer_checked") and not defer_text(o):
+            problems.append(f"{bid}: defer_checked is set without defer_why")
+        elif o.get("defer_checked") and parse_stamp(o.get("defer_checked")) is None:
+            problems.append(f"{bid}: defer_checked must be a YYYY-MM-DDTHH:MM stamp")
         if o.get("spec") and not ctx.store.spec_path(o["spec"]).exists():
             problems.append(f"{bid}: spec file '{o['spec']}' is missing")
     return problems

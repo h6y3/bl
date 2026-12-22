@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 (2026-12-21)
+
+- `bl ls` now orders by RICE, the same order as `bl next`; `--by-severity` gives the old order, and an unscored ticket shows `RICE pending`. Reason: a list sorted by severity was being read as the priority order.
+- New `bl defer ID --why TEXT` and `bl undefer ID`: a ticket left on purpose moves out of ACTIONABLE into a DEFERRED list with its reason, keeps its score, and goes back to RECHECK when the deferral goes stale. `bl recheck` accepts deferred tickets. Reason: skipping the top ticket had no record, so it looked actionable on every beat.
+
 ## 0.6.0 (2026-12-21)
 
 - `bl recheck ID [ID ...] [--note TEXT]` now rechecks several blockers in one command, all or nothing: an unknown id, a ticket with no blocker, or anything the single-id form refuses prints that same error naming the id and writes nothing, a repeated id is rechecked once, and the single-id form is unchanged. Reason: re-verifying many blockers one command at a time is error-prone in shell loops.

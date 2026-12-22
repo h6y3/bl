@@ -11,7 +11,7 @@ Reserve any other single-writer sequence (migration numbers, for example) on the
 
 ## Fill lanes from the ranking
 
-`bl ls --rank` lists WORK tickets by score. Launch from the top, not in filing order. Start each cycle's beat with `bl next` first: it ranks the actionable tickets, lists the blockers that need a check, and prints NOTHING TO DO only when every open work ticket has a blocker verified within `[next] fresh_hours`. Run `bl check` as well; if it fails, score the unscored tickets now.
+`bl ls --rank` lists WORK tickets by score. Launch from the top, not in filing order: take the first ACTIONABLE ticket of `bl next`, or record why not with `bl defer ID --why TEXT`. A direct request from the owner may jump the queue only after it is filed with its RICE score, with the ticket it displaces deferred. Priority labels such as P1 or P2 are not used; RICE is the only order. <!-- lesson 2026-12-21: severity order and priority labels were followed instead of RICE, and skips went unrecorded --> Start each cycle's beat with `bl next` first: it ranks the actionable tickets, lists the blockers that need a check, and prints NOTHING TO DO only when every open work ticket has a blocker verified within `[next] fresh_hours`. Run `bl check` as well; if it fails, score the unscored tickets now.
 
 ## First step of every lane brief
 
