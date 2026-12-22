@@ -201,10 +201,12 @@ class BlRiceTests(unittest.TestCase):
         text = self.bl("ls", "--rank").stdout
         self.assertLess(text.index("BL-006"), text.index("BL-005"))
 
-    def test_ls_without_rank_unchanged(self):
+    def test_ls_orders_by_rice_and_by_severity_on_request(self):
         self.add("3,3,3,3")
         self.add("9,9,9,1")
         out = self.bl("ls", "--json").stdout
+        self.assertEqual([o["id"] for o in json.loads(out)], ["BL-002", "BL-001"])
+        out = self.bl("ls", "--by-severity", "--json").stdout
         self.assertEqual([o["id"] for o in json.loads(out)], ["BL-001", "BL-002"])
 
     def test_check_flags_open_without_rice_and_old_rows_load(self):
@@ -291,7 +293,7 @@ class BlRiceTests(unittest.TestCase):
         self.assertIn("VERIFY", text)
         self.assertNotIn("VERIFY", self.bl("ls", "--rank").stdout)
         self.assertEqual([o["id"] for o in json.loads(self.bl("ls", "--json").stdout)],
-                         ["BL-001", "BL-002", "BL-003", "BL-004"])
+                         ["BL-001", "BL-003", "BL-002", "BL-004"])
 
     def test_check_flags_missing_class(self):
         self.write(dict(LEGACY, rice={"r": 3, "i": 3, "c": 3, "e": 3, "score": 9}))

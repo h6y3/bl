@@ -119,7 +119,7 @@ class Next(Project):
         self.bl("block", c, "--on", "owner")
         self.bl("edit", c, "--set", "blocked_checked=2020-01-01T00:00")
         data = json.loads(self.bl("next", "--json").stdout)
-        self.assertEqual(data, {"next": a, "actionable": [a], "recheck": [c], "blocked": [b],
+        self.assertEqual(data, {"next": a, "actionable": [a], "recheck": [c], "blocked": [b], "deferred": [],
                                 "fresh_hours": 2, "nothing_to_do": False})
 
     def test_fresh_hours_zero_makes_an_old_stamp_stale(self) -> None:

@@ -19,7 +19,8 @@ SEV_RANK = {"high": 0, "medium": 1, "low": 2}
 # Canonical key order for rows; unknown keys keep their place after these.
 KEY_ORDER = ["id", "title", "area", "kind", "severity", "status", "target",
              "phase", "created", "closed", "source", "files", "spec", "problem",
-             "fix", "verify", "depends_on", "notes", "blocked_on", "blocked_checked", "rice",
+             "fix", "verify", "depends_on", "notes", "blocked_on", "blocked_checked",
+             "defer_why", "defer_checked", "rice",
              "flow", "update"]
 RICE_LEVELS = (1, 3, 9)
 RICE_RULE = ("RICE rule: give R,I,C,E as four integers, each exactly 1, 3 or 9 "
@@ -74,19 +75,28 @@ def stamp_in_future(stamp: datetime.datetime, now: datetime.datetime) -> bool:
     return stamp - now > FUTURE_GRACE
 
 
+def defer_text(o: Ticket) -> str:
+    text = o.get("defer_why")
+    return text.strip() if isinstance(text, str) else ""
+
+
 def blocked_text(o: Ticket) -> str:
     text = o.get("blocked_on")
     return text.strip() if isinstance(text, str) else ""
 
 
 def blocker_state(o: Ticket, fresh_hours: int, now: datetime.datetime) -> str:
-    """`actionable`, `recheck` or `blocked` for one ticket, by the freshness of its blocker stamp."""
-    if not blocked_text(o):
+    """`actionable`, `recheck`, `blocked` or `deferred` for one ticket, by the freshness of its hold's stamp."""
+    if blocked_text(o):
+        state, checked = "blocked", "blocked_checked"
+    elif defer_text(o):
+        state, checked = "deferred", "defer_checked"
+    else:
         return "actionable"
-    stamp = parse_stamp(o.get("blocked_checked"))
+    stamp = parse_stamp(o.get(checked))
     if stamp is None or stamp_in_future(stamp, now) or now - stamp > datetime.timedelta(hours=fresh_hours):
         return "recheck"
-    return "blocked"
+    return state
 
 
 def append_update(o: Ticket, note: str) -> None:
