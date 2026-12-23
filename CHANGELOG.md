@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 (2026-12-22)
+
+- New `bl deprecate ID --why TEXT`: a ticket that will not be done leaves the backlog with its reason, and `bl reopen` brings it back. Reason: the `deprecated` status existed but no command set it, so "won't fix" meant editing the file or calling it done.
+
 ## 0.7.0 (2026-12-21)
 
 - `bl ls` now orders by RICE, the same order as `bl next`; `--by-severity` gives the old order, and an unscored ticket shows `RICE pending`. Reason: a list sorted by severity was being read as the priority order.
