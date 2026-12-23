@@ -243,6 +243,25 @@ def cmd_close(ctx: Ctx, a: argparse.Namespace) -> None:
     print(f"closed {a.id}")
 
 
+def cmd_deprecate(ctx: Ctx, a: argparse.Namespace) -> None:
+    rows = ctx.store.load()
+    o = ctx.store.find(rows, a.id)
+    if o.get("status") not in OPEN_STATUSES:
+        raise BlError(f"{a.id} is {o.get('status')}; only an open or in-progress ticket can be deprecated", 2)
+    why = (a.why or "").strip()
+    if not why:
+        raise BlError("--why needs the reason this will not be done", 2)
+    o["status"] = "deprecated"
+    o["closed"] = today()
+    for field in ("blocked_on", "blocked_checked", "defer_why", "defer_checked"):
+        o.pop(field, None)
+    append_update(o, f"deprecated: {why}")
+    rows[rows.index(o)] = ordered(o)
+    ctx.store.dump(rows)
+    ctx.wrote("deprecate", a.id)
+    print(f"deprecated {a.id}: {why}")
+
+
 def cmd_reopen(ctx: Ctx, a: argparse.Namespace) -> None:
     rows = ctx.store.load()
     o = ctx.store.find(rows, a.id)

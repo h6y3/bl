@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 
 from . import SUPPORTED_SCHEMA, __version__
 from .admin import cmd_doctor, cmd_init, cmd_migrate, cmd_version
-from .commands import (Ctx, cmd_add, cmd_archive, cmd_block, cmd_defer, cmd_undefer, cmd_check, cmd_class, cmd_close, cmd_edit, cmd_ls,
+from .commands import (Ctx, cmd_add, cmd_archive, cmd_block, cmd_defer, cmd_deprecate, cmd_undefer, cmd_check, cmd_class, cmd_close, cmd_edit, cmd_ls,
                        cmd_next, cmd_next_id, cmd_recheck, cmd_reopen, cmd_rice, cmd_rice_backfill, cmd_show,
                        cmd_stats, cmd_unblock, cmd_validate)
 from .config import Config, load_config
@@ -79,6 +79,11 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
     for rule in cfg.close_rules:
         s.add_argument(f"--{rule.field}", dest=f"req_{rule.field}", help=rule.help or f"required for {', '.join(rule.kinds)}")
     s.set_defaults(fn=cmd_close)
+
+    s = sub.add_parser("deprecate", help="drop a ticket that will not be done, with the reason")
+    s.add_argument("id")
+    s.add_argument("--why", required=True)
+    s.set_defaults(fn=cmd_deprecate)
 
     s = sub.add_parser("reopen", help="flip back to open")
     s.add_argument("id")
