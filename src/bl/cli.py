@@ -20,7 +20,7 @@ from .store import Store
 
 Handler = Callable[[Ctx, argparse.Namespace], None]
 
-WRITERS = {cmd_add, cmd_edit, cmd_close, cmd_reopen, cmd_archive, cmd_rice, cmd_class, cmd_block, cmd_recheck,
+WRITERS = {cmd_add, cmd_deprecate, cmd_edit, cmd_close, cmd_reopen, cmd_archive, cmd_rice, cmd_class, cmd_block, cmd_recheck,
            cmd_unblock, cmd_defer, cmd_undefer}
 # Commands that run before or without a usable, current-schema index.
 UNGATED = {cmd_init, cmd_migrate, cmd_doctor, cmd_version}

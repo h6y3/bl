@@ -6,7 +6,7 @@
 - `bl reopen` now also restores a ticket from the archive, and returns a ticket that carries `rare_event` to class WORK. Reason: a failure found later must reopen the same ticket.
 - New `bl ls --rare-event` lists the tickets ever closed this way, the archive included.
 - A `[[close.require]]` field may no longer be named `landed`, `exercised`, `signal` or `rare_event`.
-- `bl defer` and `bl undefer` now take the index lock. Reason: they wrote without it, so a concurrent writer could lose their change or its own.
+- `bl defer`, `bl undefer` and `bl deprecate` now take the index lock. Reason: they wrote without it, so a concurrent writer could lose their change or its own.
 
 ## 0.8.0 (2026-12-22)
 
