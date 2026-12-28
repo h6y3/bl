@@ -33,7 +33,9 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("ls", help="list and filter tickets (default: open)")
-    s.add_argument("--status", default="open")
+    s.add_argument("--status", help="default: open (all with --rare-event)")
+    s.add_argument("--rare-event", action="store_true", dest="rare_event",
+                   help="tickets ever closed as a rare event, the archive included")
     for k in ("area", "kind", "severity", "target", "phase"):
         s.add_argument(f"--{k}")
     s.add_argument("--by-severity", action="store_true", help="order by severity instead of RICE")
@@ -76,6 +78,13 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
     s = sub.add_parser("close", help="mark done and set the closed date")
     s.add_argument("id")
     s.add_argument("--note")
+    s.add_argument("--rare-event", action="store_true", dest="rare_event",
+                   help="close a VERIFY ticket whose live check waits on a rare event "
+                        "(rubric: references/rare-event-close.md)")
+    s.add_argument("--landed", action="append", metavar="SHA", help="with --rare-event: a landed commit; repeatable")
+    s.add_argument("--exercised", metavar="PATH", help="with --rare-event: log of the path run after the landing")
+    s.add_argument("--signal", help="with --rare-event: what shows a failure")
+    s.add_argument("--reopen-if", dest="reopen_if", help="with --rare-event: the observation that reopens it")
     for rule in cfg.close_rules:
         s.add_argument(f"--{rule.field}", dest=f"req_{rule.field}", help=rule.help or f"required for {', '.join(rule.kinds)}")
     s.set_defaults(fn=cmd_close)

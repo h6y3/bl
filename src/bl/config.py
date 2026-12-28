@@ -86,7 +86,7 @@ def _close_rules(raw: object) -> tuple[CloseRule, ...]:
         name = str(item["field"])
         if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
             raise BlError(f"bl.toml: close.require field {name!r} must be lower snake case", 2)
-        if name in RESERVED_FIELDS:
+        if name in RESERVED_FIELDS or name in ("landed", "exercised", "signal"):
             raise BlError(f"bl.toml: close.require field {name!r} is reserved (a ticket field or a close option)", 2)
         rules.append(CloseRule(name, tuple(str(k) for k in item.get("kinds", [])), str(item.get("help", ""))))
     return tuple(rules)
