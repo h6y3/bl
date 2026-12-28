@@ -10,7 +10,7 @@ Ticket = dict[str, Any]
 
 REQUIRED = ["id", "title", "area", "kind", "severity", "status", "created", "source", "problem"]
 # `edit` owns content fields only; identity and lifecycle stay with add/close/reopen.
-PROTECTED = {"id", "status", "created", "closed"}
+PROTECTED = {"id", "status", "created", "closed", "rare_event"}
 LIST_FIELDS = {"depends_on", "files"}
 STATUSES = {"open", "in-progress", "done", "deprecated"}
 OPEN_STATUSES = ("open", "in-progress")
@@ -21,7 +21,7 @@ KEY_ORDER = ["id", "title", "area", "kind", "severity", "status", "target",
              "phase", "created", "closed", "source", "files", "spec", "problem",
              "fix", "verify", "depends_on", "notes", "blocked_on", "blocked_checked",
              "defer_why", "defer_checked", "rice",
-             "flow", "update"]
+             "flow", "rare_event", "update"]
 RICE_LEVELS = (1, 3, 9)
 RICE_RULE = ("RICE rule: give R,I,C,E as four integers, each exactly 1, 3 or 9 "
              "(base 3; Effort is the divisor), for example --rice 9,3,3,1")

@@ -401,6 +401,34 @@ class BlRiceTests(unittest.TestCase):
             out, err = proc.communicate(timeout=30)
             self.assertEqual(proc.returncode, 0, err)
 
+    def test_defer_and_undefer_take_the_index_lock(self):
+        self.add("3,3,3,3")
+        for args in (("defer", "BL-001", "--why", "later"), ("undefer", "BL-001")):
+            with open(f"{self.index}.lock", "a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                proc = subprocess.Popen([*BLCMD, *args], env=dict(
+                    os.environ, BL_INDEX=str(self.index), PYTHONPATH=SRC), stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE, text=True)
+                time.sleep(0.4)
+                self.assertIsNone(proc.poll(), f"{args[0]} ran while another writer held the lock")
+                fcntl.flock(lock, fcntl.LOCK_UN)
+            out, err = proc.communicate(timeout=30)
+            self.assertEqual(proc.returncode, 0, err)
+
+
+    def test_deprecate_takes_the_index_lock(self):
+        self.add("3,3,3,3")
+        for args in (("deprecate", "BL-001", "--why", "dropped"),):
+            with open(f"{self.index}.lock", "a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                proc = subprocess.Popen([*BLCMD, *args], env=dict(
+                    os.environ, BL_INDEX=str(self.index), PYTHONPATH=SRC), stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE, text=True)
+                time.sleep(0.4)
+                self.assertIsNone(proc.poll(), f"{args[0]} ran while another writer held the lock")
+                fcntl.flock(lock, fcntl.LOCK_UN)
+            out, err = proc.communicate(timeout=30)
+            self.assertEqual(proc.returncode, 0, err)
 
 if __name__ == "__main__":
     unittest.main()

@@ -33,6 +33,8 @@ help = "none: why, or the ticket that updates the public pages"
 after_write = "git add docs/backlog && git commit -m \"backlog: $BL_EVENT $BL_ID\" -- docs/backlog"
 ```
 
+A required field may not take the name of a ticket field or of a `bl close` option (`note`, `landed`, `exercised`, `signal` and so on).
+
 ## Environment overrides
 
 | variable | effect |

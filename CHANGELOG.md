@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 (2026-12-28)
+
+- New `bl close ID --rare-event --landed SHA --exercised PATH --signal TEXT --reopen-if TEXT`: closes a VERIFY ticket whose live check waits on an event too rare to wait for. It refuses a ticket with a blocker, a deferral, an open dependency or an earlier rare-event close, a commit that is not on the default branch or changes only docs, top-level Markdown and the backlog, and a log that is missing, empty or older than the newest commit. It writes the close note and a `rare_event` field. The rubric, including what the command cannot check, is in rare-event-close.md. Reason: tickets with landed fixes stayed open for good.
+- `bl reopen` now also restores a ticket from the archive, and returns a ticket that carries `rare_event` to class WORK. Reason: a failure found later must reopen the same ticket.
+- New `bl ls --rare-event` lists the tickets ever closed this way, the archive included.
+- A `[[close.require]]` field may no longer be named `landed`, `exercised`, `signal` or `rare_event`.
+- `bl defer`, `bl undefer` and `bl deprecate` now take the index lock. Reason: they wrote without it, so a concurrent writer could lose their change or its own.
+
 ## 0.8.0 (2026-12-22)
 
 - New `bl deprecate ID --why TEXT`: a ticket that will not be done leaves the backlog with its reason, and `bl reopen` brings it back. Reason: the `deprecated` status existed but no command set it, so "won't fix" meant editing the file or calling it done.
