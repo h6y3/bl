@@ -1,3 +1,5 @@
+import hashlib
+import itertools
 import json
 import os
 import subprocess
@@ -146,6 +148,40 @@ class RareEvent(Project):
         self.refused("name the commit")
         self.refused("name the commit", exercised=self.write("bare.log", f"{later}\n\n"))
         self.close(exercised=self.write("short.log", f"HEAD {later[:7]}\nreplayed: ok\n"))
+
+    def test_the_log_may_name_the_commit_as_git_describe_prints_it(self) -> None:
+        self.git("tag", "-a", "v1", "-m", "v1")
+        later = self.commit("src/more.py")
+        described = self.git("describe", "--abbrev=7")
+        self.assertIn(f"-g{later[:7]}", described)
+        self.close(landed=[self.sha, later], exercised=self.write("d.log", f"{described}\nreplayed: ok\n"))
+
+    def twin_commits(self) -> tuple[str, str]:
+        """Two commits on HEAD whose hashes share their first 7 characters."""
+        tree, parent = self.git("rev-parse", "HEAD^{tree}"), self.git("rev-parse", "HEAD")
+        algorithm = self.git("rev-parse", "--show-object-format")
+        head = f"tree {tree}\nparent {parent}\nauthor t <t@localhost> 2000000000 +0000\n" \
+               f"committer t <t@localhost> 2000000000 +0000\n\n"
+        seen: dict[str, str] = {}
+        for n in itertools.count():
+            body = f"{head}twin {n}\n".encode()
+            sha = hashlib.new(algorithm, b"commit %d\0" % len(body) + body).hexdigest()
+            if sha[:7] in seen:
+                break
+            seen[sha[:7]] = f"{head}twin {n}\n"
+        pair = []
+        for text in (seen[sha[:7]], body.decode()):
+            pair.append(self.git("hash-object", "-t", "commit", "-w", self.write("twin.txt", text)))
+        self.assertEqual(pair[0][:7], pair[1][:7])
+        self.assertNotEqual(pair[0], pair[1])
+        return pair[0], pair[1]
+
+    def test_an_ambiguous_abbreviation_does_not_name_a_commit(self) -> None:
+        first, second = self.twin_commits()
+        self.git("update-ref", "refs/heads/main", first)
+        self.git("update-ref", "refs/heads/side", second)
+        self.refused("name the commit", exercised=self.write("a.log", f"HEAD {first[:7]}\nreplayed: ok\n"))
+        self.close(exercised=self.write("full.log", f"HEAD {first}\nreplayed: ok\n"))
 
     def test_reopen_keeps_the_mark_returns_to_work_and_cannot_close_this_way_again(self) -> None:
         self.close()

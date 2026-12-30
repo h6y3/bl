@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1 (2026-12-29)
+
+- `bl close --rare-event` now accepts an `--exercised` log that names its commit as `git describe` prints it (`v1-3-g0123abc`). Reason: the hash after the `g` was not read, so a true log was refused.
+- `bl close --rare-event` no longer accepts an abbreviated hash in the log that more than one commit shares. Reason: it passed when any of the matching commits qualified.
+
 ## 0.10.0 (2026-12-29)
 
 - `bl archive` now refuses, writing nothing, when the archive holds a different row with the id of a ticket it would move. Exact copies are still skipped, so rerunning after an interrupted archive works. Reason: after a half-finished reopen the newer row was dropped from the index and never archived.
