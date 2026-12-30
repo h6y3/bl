@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1 (2026-12-29)
+
+- premise-checks.md: a ticket filed from a lane's finding has no id in older pull requests, so also search open pull requests by what the work changes (keys, names, files, screens), not only by the ticket id. Reason: a second lane rebuilt translations an older open pull request already carried.
+
 ## 0.9.0 (2026-12-28)
 
 - New `bl close ID --rare-event --landed SHA --exercised PATH --signal TEXT --reopen-if TEXT`: closes a VERIFY ticket whose live check waits on an event too rare to wait for. It refuses a ticket with a blocker, a deferral, an open dependency or an earlier rare-event close, a commit that is not on the default branch or changes only docs, top-level Markdown and the backlog, and a log that is missing, empty or older than the newest commit. It writes the close note and a `rare_event` field. The rubric, including what the command cannot check, is in rare-event-close.md. Reason: tickets with landed fixes stayed open for good.
