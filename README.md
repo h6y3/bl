@@ -92,7 +92,7 @@ More: [docs/quickstart.md](docs/quickstart.md), [migrating from a copied `script
 | `bl check` | exit 1 on an open ticket without a valid score and class |
 | `bl validate` | schema, duplicate ids, archive reuse, status drift, missing specs |
 | `bl groom` | hygiene findings and draft rubric labels; never edits |
-| `bl archive` | move closed tickets to `index.archive.jsonl` (ids stay reserved) |
+| `bl archive` | move closed tickets to `index.archive.jsonl` (ids stay reserved); refuses when the archive holds a different row with the same id |
 | `bl stats` | counts by status, area, severity |
 | `bl migrate` | bring an older project to the current schema (dry run by default) |
 | `bl doctor` | check install, config, schema and index; `--latest` compares with the newest release |
