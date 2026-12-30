@@ -27,7 +27,7 @@ It refuses, and writes nothing, unless all of these hold:
 - the ticket has never been closed this way before;
 - each `--landed` value is a commit hash that is an ancestor of the default branch and changes at least one file outside `docs/`, the backlog folder and the top-level Markdown files (such as a README or a changelog);
 - `--exercised` names a file that is not empty and was modified after the newest of those commits;
-- that file names the commit the path ran on: at least 7 characters of the hash of a commit on the default branch that holds every `--landed` commit (for example, write `git rev-parse HEAD` to the log before the run), and it has at least one other line of text, the output;
+- that file names the commit the path ran on: at least 7 characters of the hash of a commit on the default branch that holds every `--landed` commit, and enough that no other commit shares them (for example, write `git rev-parse HEAD` to the log before the run; `git describe` output also works when it ends in `-g<hash>`), and it has at least one other line of text, the output;
 - `--signal` and `--reopen-if` are not empty.
 
 The default branch is the one `origin/HEAD` names (its local or remote copy). Without that, it is the first of `init.defaultBranch`, `main` and `master` that exists.

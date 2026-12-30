@@ -13,7 +13,8 @@ from .model import OPEN_STATUSES, BlError, Ticket, today, work_class
 
 FLAGS = ("landed", "exercised", "signal", "reopen_if")
 HASH_RE = re.compile(r"[0-9a-fA-F]{4,64}")
-LOG_HASH_RE = re.compile(r"\b[0-9a-fA-F]{7,64}\b")
+# A hash as a word of its own, or after the "-g" of `git describe` output.
+LOG_HASH_RE = re.compile(r"(?:\b|(?<=-g))[0-9a-fA-F]{7,64}\b")
 
 
 def _git(cfg: Config, *args: str) -> str | None:
@@ -72,10 +73,12 @@ def _names_its_commit(cfg: Config, text: str, refs: list[str], landed: list[str]
     history = (_git(cfg, "rev-list", *refs) or "").split()
     ran_on: set[str] = set()
     for size in {len(t) for t in named}:
-        for sha in history:
-            if sha[:size] in named and all(_git(cfg, "merge-base", "--is-ancestor", c, sha) is not None
-                                           for c in landed):
-                ran_on.add(sha[:size])
+        for abbrev in named & {sha[:size] for sha in history}:
+            # git resolves no abbreviation that two commits share, so the log cannot mean either of them.
+            sha = _git(cfg, "rev-parse", "--verify", "--quiet", f"{abbrev}^{{commit}}")
+            if sha and sha in history and sha.startswith(abbrev) and all(
+                    _git(cfg, "merge-base", "--is-ancestor", c, sha) is not None for c in landed):
+                ran_on.add(abbrev)
     return bool(ran_on) and any(line.strip() and not ran_on & {t.lower() for t in LOG_HASH_RE.findall(line)}
                                 for line in text.splitlines())
 
