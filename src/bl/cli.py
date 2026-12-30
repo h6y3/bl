@@ -82,7 +82,7 @@ def build_parser(cfg: Config) -> argparse.ArgumentParser:
                    help="close a VERIFY ticket whose live check waits on a rare event "
                         "(rubric: references/rare-event-close.md)")
     s.add_argument("--landed", action="append", metavar="SHA", help="with --rare-event: a landed commit; repeatable")
-    s.add_argument("--exercised", metavar="PATH", help="with --rare-event: log of the path run after the landing")
+    s.add_argument("--exercised", metavar="PATH", help="with --rare-event: log of the path run after the landing; names the commit it ran on")
     s.add_argument("--signal", help="with --rare-event: what shows a failure")
     s.add_argument("--reopen-if", dest="reopen_if", help="with --rare-event: the observation that reopens it")
     for rule in cfg.close_rules:

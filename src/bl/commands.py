@@ -627,9 +627,17 @@ def cmd_archive(ctx: Ctx, a: argparse.Namespace) -> None:
         print("no done/deprecated tickets to archive")
         return
     have = ctx.store.load_archive()
+    # A row the archive already holds exactly is skipped, so a run that died between the two writes can simply be
+    # rerun. A different row with an archived id (a half-finished reopen, or an id handed out twice) is refused:
+    # skipping it would lose it, and replacing the archived one could lose that.
+    new = [o for o in done if o not in have]
     seen = {o.get("id") for o in have}
-    # Archive first and skip ids already there, so a run that died between the two writes can simply be rerun.
-    ctx.store.dump(have + [o for o in done if o.get("id") not in seen], ctx.cfg.archive)
+    clash = sorted({str(o.get("id")) for o in new if o.get("id") in seen})
+    if clash:
+        rel = os.path.relpath(ctx.cfg.archive, os.getcwd())
+        raise BlError(f"nothing archived: {rel} holds a different row for {', '.join(clash)}. Compare it with the "
+                      f"row in {ctx.cfg.index.name}, remove the outdated line (or renumber), then rerun")
+    ctx.store.dump(have + new, ctx.cfg.archive)
     ctx.store.dump(keep)
     ctx.wrote("archive")
     print(f"archived {len(done)} closed ticket(s) to {os.path.relpath(ctx.cfg.archive, os.getcwd())}; "

@@ -13,6 +13,7 @@ from .model import OPEN_STATUSES, BlError, Ticket, today, work_class
 
 FLAGS = ("landed", "exercised", "signal", "reopen_if")
 HASH_RE = re.compile(r"[0-9a-fA-F]{4,64}")
+LOG_HASH_RE = re.compile(r"\b[0-9a-fA-F]{7,64}\b")
 
 
 def _git(cfg: Config, *args: str) -> str | None:
@@ -65,6 +66,20 @@ def _landed_commit(cfg: Config, text: str, refs: list[str]) -> tuple[str, int]:
     return sha, int(_git(cfg, "show", "--no-patch", "--format=%ct", sha) or 0)
 
 
+def _names_its_commit(cfg: Config, text: str, refs: list[str], landed: list[str]) -> bool:
+    """Whether the log names a default-branch commit holding every landed one, and says something besides."""
+    named = {t.lower() for t in LOG_HASH_RE.findall(text)}
+    history = (_git(cfg, "rev-list", *refs) or "").split()
+    ran_on: set[str] = set()
+    for size in {len(t) for t in named}:
+        for sha in history:
+            if sha[:size] in named and all(_git(cfg, "merge-base", "--is-ancestor", c, sha) is not None
+                                           for c in landed):
+                ran_on.add(sha[:size])
+    return bool(ran_on) and any(line.strip() and not ran_on & {t.lower() for t in LOG_HASH_RE.findall(line)}
+                                for line in text.splitlines())
+
+
 def rare_event_mark(cfg: Config, o: Ticket, a: argparse.Namespace, everything: list[Ticket]) -> tuple[dict[str, object], str]:
     """Check every mechanical condition; return the `rare_event` field and the close note, or raise."""
     bid = o["id"]
@@ -99,6 +114,9 @@ def rare_event_mark(cfg: Config, o: Ticket, a: argparse.Namespace, everything: l
     if log.stat().st_mtime <= max(when for _, when in commits):
         raise BlError(f"--exercised {a.exercised} is older than the newest landed commit; run the path again", 2)
     shas = list(dict.fromkeys(sha for sha, _ in commits))
+    if not _names_its_commit(cfg, log.read_text(encoding="utf-8", errors="replace"), refs, shas):
+        raise BlError(f"--exercised {a.exercised} must name the commit it ran on (7 or more characters of a "
+                      f"default-branch commit that holds every --landed one) and show output on another line", 2)
     path = log.relative_to(cfg.root).as_posix() if log.is_relative_to(cfg.root) else str(log)
     note = (f"Rare-event close: landed {', '.join(s[:12] for s in shas)}; exercised {path}; "
             f"a failure shows as {signal}; reopen if {reopen_if}")

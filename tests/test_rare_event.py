@@ -14,7 +14,7 @@ class RareEvent(Project):
         super().setUp()
         self.git("symbolic-ref", "HEAD", "refs/heads/main")
         self.sha = self.commit("src/fix.py")
-        self.log = self.write("run.log", "ran the path: ok\n")
+        self.log = self.ran_on(self.sha)
         self.tid = self.add("waits", cls="VERIFY")
 
     def git(self, *args: str) -> str:
@@ -31,6 +31,9 @@ class RareEvent(Project):
         self.git("add", name)
         self.git("commit", "-q", "-m", name)
         return self.git("rev-parse", "HEAD")
+
+    def ran_on(self, sha: str) -> str:
+        return self.write("run.log", f"commit {sha}\nran the path: ok\n")
 
     def close(self, ok: bool = True, tid: str = "", **over: object) -> str:
         opts: dict[str, object] = {"landed": [self.sha], "exercised": self.log, "signal": "an ERROR line",
@@ -50,7 +53,7 @@ class RareEvent(Project):
 
     def test_close_writes_the_note_and_the_mark(self) -> None:
         second = self.commit("config.toml")
-        os.utime(self.root / self.log)
+        self.ran_on(second)
         self.close(landed=[self.sha[:10], second])
         row = self.rows()[0]
         self.assertEqual(row["status"], "done")
@@ -108,7 +111,7 @@ class RareEvent(Project):
         self.git("checkout", "-q", "main")
         self.git("merge", "-q", "--no-ff", "--no-edit", "side")
         merge = self.git("rev-parse", "HEAD")
-        os.utime(self.root / self.log)
+        self.ran_on(merge)
         self.close(landed=merge)
 
     def test_origin_head_names_the_default_branch(self) -> None:
@@ -130,6 +133,19 @@ class RareEvent(Project):
         landed_at = int(self.git("log", "-1", "--format=%ct", self.sha))
         os.utime(self.root / self.log, (landed_at - 10, landed_at - 10))
         self.refused("older")
+
+    def test_the_log_must_name_the_commit_it_ran_on(self) -> None:
+        self.refused("name the commit", exercised=self.write("note.log", "TODO: run the path\n"))
+
+    def test_the_named_commit_must_hold_every_landed_one_on_the_default_branch(self) -> None:
+        later = self.commit("src/more.py")
+        self.ran_on(self.sha)
+        self.refused("name the commit", landed=[self.sha, later])
+        self.git("checkout", "-q", "-b", "side")
+        self.ran_on(self.commit("src/side.py"))
+        self.refused("name the commit")
+        self.refused("name the commit", exercised=self.write("bare.log", f"{later}\n\n"))
+        self.close(exercised=self.write("short.log", f"HEAD {later[:7]}\nreplayed: ok\n"))
 
     def test_reopen_keeps_the_mark_returns_to_work_and_cannot_close_this_way_again(self) -> None:
         self.close()
@@ -194,7 +210,7 @@ class RareEvent(Project):
         for name in ("CHANGELOG.md", "README.md"):
             self.refused("outside docs/", landed=self.commit(name))
         nested = self.commit("skills/x/SKILL.md")
-        os.utime(self.root / self.log)
+        self.ran_on(nested)
         self.close(landed=nested)
 
     def test_an_open_dependency_is_refused(self) -> None:

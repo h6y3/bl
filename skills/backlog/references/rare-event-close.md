@@ -27,6 +27,7 @@ It refuses, and writes nothing, unless all of these hold:
 - the ticket has never been closed this way before;
 - each `--landed` value is a commit hash that is an ancestor of the default branch and changes at least one file outside `docs/`, the backlog folder and the top-level Markdown files (such as a README or a changelog);
 - `--exercised` names a file that is not empty and was modified after the newest of those commits;
+- that file names the commit the path ran on: at least 7 characters of the hash of a commit on the default branch that holds every `--landed` commit (for example, write `git rev-parse HEAD` to the log before the run), and it has at least one other line of text, the output;
 - `--signal` and `--reopen-if` are not empty.
 
 The default branch is the one `origin/HEAD` names (its local or remote copy). Without that, it is the first of `init.defaultBranch`, `main` and `master` that exists.
@@ -42,7 +43,7 @@ Passing the command does not make a ticket eligible. You judge these, and the co
 - whether the event is rare, and whether it could be triggered for real;
 - whether a failure is recoverable;
 - whether the named commits are the whole fix and are live where it runs;
-- whether the log shows a real run of the path with a good result (only that the file exists and its modification time are checked, and a commit's date can be earlier than the day it reached the default branch);
+- whether the log shows a real run of the path with a good result (the command reads only the commit hash in it and that some other line exists; it cannot tell that the hash was written by the run or what the output means);
 - whether the signal exists and would fire.
 
 ## Reopening

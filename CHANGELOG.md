@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 (2026-12-29)
+
+- `bl archive` now refuses, writing nothing, when the archive holds a different row with the id of a ticket it would move. Exact copies are still skipped, so rerunning after an interrupted archive works. Reason: after a half-finished reopen the newer row was dropped from the index and never archived.
+- `bl close --rare-event` now reads the `--exercised` log: it must name a default-branch commit that holds every `--landed` commit, and have another line of text. Reason: any non-empty file newer than the commit passed.
+
 ## 0.9.1 (2026-12-29)
 
 - premise-checks.md: a ticket filed from a lane's finding has no id in older pull requests, so also search open pull requests by what the work changes (keys, names, files, screens), not only by the ticket id. Reason: a second lane rebuilt translations an older open pull request already carried.

@@ -28,6 +28,32 @@ class Safety(Project):
         self.assertIn("Café", p.stdout)
         self.assertIn("Café", self.index.read_bytes().decode("utf-8"))
 
+    def test_archive_refuses_a_newer_row_after_a_half_finished_reopen(self) -> None:
+        a = self.add("one")
+        self.bl("close", a, "--note", "first fix")
+        self.bl("archive")
+        archive = self.index.parent / "index.archive.jsonl"
+        stale = archive.read_text()
+        self.bl("reopen", a)
+        archive.write_text(stale)  # reopen wrote the index and died before the archive
+        self.bl("close", a, "--note", "second fix")
+        index = self.index.read_text()
+        err = self.bl("archive", ok=False).stderr
+        self.assertIn(a, err)
+        self.assertEqual(self.index.read_text(), index)
+        self.assertEqual(archive.read_text(), stale)
+
+    def test_archive_refusal_names_only_the_ids_that_differ(self) -> None:
+        a, b = self.add("one"), self.add("two")
+        self.bl("close", a)
+        self.bl("close", b)
+        rows = self.rows()
+        archive = self.index.parent / "index.archive.jsonl"
+        archive.write_text(json.dumps({**rows[0], "title": "another"}) + "\n" + json.dumps(rows[1]) + "\n")
+        err = self.bl("archive", ok=False).stderr
+        self.assertIn(a, err)
+        self.assertNotIn(b, err)
+
     def test_archive_rerun_does_not_duplicate_rows(self) -> None:
         a = self.add()
         self.bl("close", a)
