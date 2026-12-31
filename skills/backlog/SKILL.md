@@ -50,6 +50,8 @@ Never hand-edit `index.jsonl` and never change it with an ad-hoc `jq` or `python
 - **Dates are absolute.** Write `2027-01-01`, never "next week".
 - **Nothing to do is checked, not assumed.** Start a heartbeat with `bl next`. Work the first actionable ticket; for each recheck ticket verify the blocker from its source, then `bl recheck` or `bl unblock`. Say nothing is unblocked only when `bl next` prints NOTHING TO DO, and name the owners from the blocked list.
 <!-- lesson 2026-12-21: a heartbeat agent kept reporting that nothing was unblocked without checking each ticket -->
+- **An empty queue may mean unfiled work.** Before saying there is nothing to do, look for what was seen and never ticketed: flaky or waved-off failing checks, warnings, the doubts listed in agent reports, limits accepted on the way, remarks from the people who use the thing, and whether what is running is what is on the main branch. File and score each real one, then work it. Say what you looked at when you find nothing.
+<!-- lesson 2026-12-31: a night of heartbeats reported nothing to do while flaky checks and an unmerged release branch had no ticket -->
 
 ## The rituals
 

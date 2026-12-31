@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 (2026-12-31)
+
+- Backlog skill: an empty queue is checked for work that was never filed before anyone reports nothing to do, because heartbeats that only read the backlog miss it.
+
 ## 0.10.1 (2026-12-29)
 
 - `bl close --rare-event` now accepts an `--exercised` log that names its commit as `git describe` prints it (`v1-3-g0123abc`). Reason: the hash after the `g` was not read, so a true log was refused.
